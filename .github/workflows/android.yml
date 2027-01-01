@@ -53,6 +53,8 @@ jobs:
             exit 1
           fi
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+      - name: Narrow graphics and legacy classpath in the disposable checkout
+        run: python3 diagnostics/prepare_modern_mobileglues.py ./engine
       - name: Build preview APK
         working-directory: engine
         run: ./gradlew --no-daemon :app_pojavlauncher:assembleDebug
@@ -61,3 +63,5 @@ jobs:
           signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
           test -x "$signer"
           "$signer" verify engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk
+      - name: Verify the ARM64 APK excludes unresolved graphics dependencies
+        run: python3 diagnostics/verify_modern_apk.py engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk
