@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Exercise the Android launcher activity, readings, navigation and persisted theme via adb."""
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PKG = "io.sdvg.pocket.preview.check"
+COMPONENT = PKG + "/.PreviewActivity"
+
+def adb(*args, timeout=30):
+    return subprocess.run(["adb", *args], check=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, timeout=timeout).stdout
+
+def tree():
+    adb("shell", "uiautomator", "dump", "/sdcard/sdvg-window.xml")
+    return ET.fromstring(adb("shell", "cat", "/sdcard/sdvg-window.xml"))
+
+def on_screen(label):
+    for _ in range(12):
+        try:
+            root = tree()
+            hit = next((node for node in root.iter("node") if node.get("text") == label), None)
+            if hit is not None:
+                return hit
+        except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            pass
+        time.sleep(0.7)
+    raise AssertionError(f"Screen control not found: {label}")
+
+def tap(label):
+    box = on_screen(label).get("bounds", "")
+    coords = list(map(int, re.findall(r"\d+", box)))
+    assert len(coords) == 4 and coords[0] < coords[2] and coords[1] < coords[3], box
+    adb("shell", "input", "tap", str((coords[0] + coords[2]) // 2), str((coords[1] + coords[3]) // 2))
+
+def launch():
+    result = adb("shell", "am", "start", "-W", "-n", COMPONENT)
+    assert "Status: ok" in result, result
+
+launch()
+tap("Проверить устройство")
+on_screen("Проверка устройства")
+for metric in ("Android", "Архитектура", "ОЗУ устройства", "Свободно во внутренней памяти", "OpenGL ES"):
+    on_screen(metric)
+values = [node.get("text", "") for node in tree().iter("node")]
+assert any(re.search(r"\bAPI [0-9]+\b", value) for value in values), values
+assert any("x86_64" in value or "arm64-v8a" in value for value in values), values
+tap("Обновить показатели")
+on_screen("Проверка устройства")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+on_screen("Проверить устройство")
+tap("Включить тёмную тему")
+on_screen("Включить светлую тему")
+adb("shell", "am", "force-stop", PKG)
+launch()
+on_screen("Включить светлую тему")
+tap("Включить светлую тему")
+on_screen("Включить тёмную тему")
+print("Android activity smoke: launcher entry, device readings, refresh, Back, and theme persistence passed")

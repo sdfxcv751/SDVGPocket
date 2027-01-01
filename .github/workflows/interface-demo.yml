@@ -1,57 +1,101 @@
 name: Android interface demo
 on:
   push:
-    branches: [main]
-    paths: ['interface-demo/**']
+    branches: [main, features/pocket-device-check]
+    paths: ['interface-demo/**', '.github/workflows/interface-demo.yml']
 permissions:
   contents: read
+
 jobs:
   demo:
     if: github.repository_id == '1520617962'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build, sign and verify the demo APK
+      - name: Build, sign and check the isolated interface demo
         shell: bash
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          platform=$(find "$sdk/platforms" -maxdepth 1 -type d -name 'android-[0-9]*' | sort -V | tail -1)
-          toolver=$(ls "$sdk/build-tools" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-          tools="$sdk/build-tools/$toolver"
-          androidjar="$platform/android.jar"
+          tools="$sdk/build-tools/35.0.0"
+          androidjar="$sdk/platforms/android-35/android.jar"
           test -f "$androidjar"
           for exe in aapt2 d8 zipalign apksigner; do test -x "$tools/$exe"; done
           work="$RUNNER_TEMP/sdvg-pocket-interface"
-          mkdir -p "$work/classes" "$work/dex"
+          mkdir -p "$work/classes" "$work/tests" "$work/dex"
           src=interface-demo
-          javac --release 8 -cp "$androidjar" -d "$work/classes" "$src/PreviewActivity.java"
+          javac --release 8 -cp "$androidjar" -d "$work/classes" "$src/PreviewActivity.java" "$src/DeviceSnapshot.java"
+          javac --release 8 -cp "$work/classes" -d "$work/tests" "$src/DeviceSnapshotTest.java"
+          java -cp "$work/classes:$work/tests" io.sdvg.pocket.preview.check.DeviceSnapshotTest
           jar cf "$work/classes.jar" -C "$work/classes" .
           "$tools/d8" --min-api 26 --lib "$androidjar" --output "$work/dex" "$work/classes.jar"
           "$tools/aapt2" link -I "$androidjar" --manifest "$src/AndroidManifest.xml" -o "$work/base.apk"
           zip -q -0 -j "$work/base.apk" "$work/dex/classes.dex"
           "$tools/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
-          keytool -genkeypair -keystore "$work/demo.jks" -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 3650 -alias demo -dname 'CN=SDVG Pocket Interface Demo'
-          apk="$work/SDVGPocket-interface-demo.apk"
+          keytool -genkeypair -keystore "$work/demo.jks" -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 3650 -alias demo -dname 'CN=SDVG Pocket Interface Demo 2 - Test'
+          apk="$work/SDVGPocket-interface-demo-0.2.apk"
           "$tools/apksigner" sign --ks "$work/demo.jks" --ks-key-alias demo --ks-pass pass:android --key-pass pass:android --out "$apk" "$work/aligned.apk"
           "$tools/apksigner" verify --verbose --print-certs "$apk"
-          "$tools/aapt2" dump badging "$apk" | grep -F "package: name='io.sdvg.pocket.preview'"
+          "$tools/aapt2" dump badging "$apk" > "$work/manifest.txt"
+          grep -F "package: name='io.sdvg.pocket.preview.check' versionCode='2'" "$work/manifest.txt"
           "$tools/aapt2" dump permissions "$apk" > "$work/permissions.txt"
-          if grep -F 'android.permission.INTERNET' "$work/permissions.txt"; then exit 1; fi
-          sha256sum "$apk"
-      - name: Publish labeled installable interface demo
+          if grep -F 'uses-permission:' "$work/permissions.txt"; then exit 1; fi
+          python3 - "$apk" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              entries = set(apk.namelist())
+              assert {"AndroidManifest.xml", "classes.dex"} <= entries
+              assert all(name in {"AndroidManifest.xml", "classes.dex", "resources.arsc"} or
+                         name.startswith("META-INF/") for name in entries), entries
+          print("APK scope verified: no assets, game files, engine, or native libraries")
+          PY
+          (cd "$work" && sha256sum SDVGPocket-interface-demo-0.2.apk | tee SDVGPocket-interface-demo-0.2.apk.sha256)
+      - name: Launch the demo and use the device screen on Android
         shell: bash
         run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          bash interface-demo/run-smoke.sh "$sdk" "$RUNNER_TEMP/sdvg-pocket-interface/SDVGPocket-interface-demo-0.2.apk"
+      - name: Stage only the verified interface preview
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocket-interface-demo-0-2-verified
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            ${{ runner.temp }}/sdvg-pocket-interface/SDVGPocket-interface-demo-0.2.apk
+            ${{ runner.temp }}/sdvg-pocket-interface/SDVGPocket-interface-demo-0.2.apk.sha256
+
+  release:
+    if: github.repository_id == '1520617962' && github.ref == 'refs/heads/main'
+    needs: demo
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pocket-interface-demo-0-2-verified
+          path: verified
+      - name: Publish new labeled prerelease without changing the prior release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           set -euo pipefail
-          apk="$RUNNER_TEMP/sdvg-pocket-interface/SDVGPocket-interface-demo.apk"
-          test -s "$apk"
-          tag=v0.1.0-interface-demo
-          gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "SDVG Pocket — Android Interface Demo" --notes-file interface-demo/README.md
+          tag=v0.2.0-interface-demo
+          apk=SDVGPocket-interface-demo-0.2.apk
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .id)" = 1520617962
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = false
+          (cd verified && sha256sum -c "$apk.sha256")
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" "verified/$apk" "verified/$apk.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "SDVG Pocket 0.2 — Interface Demo" --notes-file interface-demo/README.md
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')" = "$GITHUB_SHA"
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,assets
