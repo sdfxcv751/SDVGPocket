@@ -46,9 +46,14 @@ done
 if [[ "$ready" != 1 ]]; then tail -70 "$RUNNER_TEMP/sdvg-emulator.log"; exit 1; fi
 adb shell wm size 1080x2340
 adb shell wm density 360
-adb shell input keyevent 82
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell settings put global device_provisioned 1
+adb shell settings put secure user_setup_complete 1
+adb shell settings put system screen_off_timeout 600000
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-adb install "$apk"
+adb install --no-incremental "$apk"
+adb logcat -c
 python3 interface-demo/smoke-device.py

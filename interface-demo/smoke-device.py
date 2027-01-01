@@ -17,15 +17,21 @@ def tree():
     return ET.fromstring(adb("shell", "cat", "/sdcard/sdvg-window.xml"))
 
 def on_screen(label):
+    observed = []
+    errors = []
     for _ in range(12):
         try:
             root = tree()
+            observed = [(n.get("package"), n.get("text"), n.get("content-desc")) for n in root.iter("node") if n.get("text") or n.get("content-desc")]
             hit = next((node for node in root.iter("node") if node.get("text") == label), None)
             if hit is not None:
                 return hit
-        except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            pass
+        except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            errors.append(str(exc))
         time.sleep(0.7)
+    print("Visible UI in disposable emulator:", observed[:24])
+    print("Last UI-dump errors:", errors[-2:])
+    print(adb("shell", "logcat", "-d", "-s", "AndroidRuntime:E")[-6000:])
     raise AssertionError(f"Screen control not found: {label}")
 
 def tap(label):
@@ -35,7 +41,7 @@ def tap(label):
     adb("shell", "input", "tap", str((coords[0] + coords[2]) // 2), str((coords[1] + coords[3]) // 2))
 
 def launch():
-    result = adb("shell", "am", "start", "-W", "-n", COMPONENT)
+    result = adb("shell", "am", "start", "-W", "-S", "-n", COMPONENT)
     assert "Status: ok" in result, result
 
 launch()
