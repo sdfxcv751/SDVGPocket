@@ -1,0 +1,53 @@
+name: Android source and preview
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build_preview_apk:
+        description: Verify that the device/UI preview APK compiles and is debug-signed
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash scripts/prepare-engine.sh ./engine --source-only
+      - name: Parse modified Java files
+        shell: bash
+        run: |
+          mapfile -t inputs < <(git -C engine diff --name-only -- '*.java' | sed 's#^#engine/#')
+          java tests/ParseJava.java "${inputs[@]}"
+  preview:
+    needs: source
+    if: github.event_name == 'workflow_dispatch' && inputs.build_preview_apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash scripts/prepare-engine.sh ./engine
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-37' 'ndk;27.3.13750724' 'platform-tools'
+      - name: Build preview APK
+        working-directory: engine
+        run: ./gradlew --no-daemon :app_pojavlauncher:assembleDebug
+      - name: Verify the debug APK signature
+        run: |
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -x "$signer"
+          "$signer" verify engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk

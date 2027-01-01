@@ -1,0 +1,8 @@
+engine/
+.gradle/
+*.apk
+*.keystore
+*.jks
+local.properties
+out/
+

@@ -1,0 +1,744 @@
+diff --git a/app_pojavlauncher/build.gradle b/app_pojavlauncher/build.gradle
+index 11a696b..ab6790a 100644
+--- a/app_pojavlauncher/build.gradle
++++ b/app_pojavlauncher/build.gradle
+@@ -78,33 +78,14 @@ android {
+     compileSdk = 37
+ 
+ 
+-    signingConfigs {
+-        customDebug {
+-            storeFile file("debug.keystore")
+-            storePassword "android"
+-            keyAlias "androiddebugkey"
+-            keyPassword "android"
+-        }
+-        customRelease {
+-            storeFile file("aamc_upload.jks")
+-            storePassword System.getenv("GPLAY_KEYSTORE_PASSWORD")
+-            keyAlias "android_github_release"
+-            keyPassword System.getenv("GPLAY_KEYSTORE_PASSWORD")
+-        }
+-        googlePlayBuild {
+-            storeFile file("upload.jks")
+-            storePassword System.getenv("GPLAY_KEYSTORE_PASSWORD")
+-            keyAlias "upload"
+-            keyPassword System.getenv("GPLAY_KEYSTORE_PASSWORD")
+-        }
+-    }
+-
+     defaultConfig {
+-        applicationId "org.angelauramc.amethyst"
++        applicationId "net.sdvg.pocket"
+         minSdkVersion 21
+         targetSdkVersion 34
+-        versionCode 10000000
+-        versionName getVersionName()
++        ndk { abiFilters "arm64-v8a" }
++        versionCode 1
++        buildConfigField 'boolean', 'SDVG_PREVIEW', 'true'
++        versionName "0.1.0-preview"
+         multiDexEnabled true //important
+         resValue 'string', 'curseforge_api_key', getCFApiKey()
+         externalNativeBuild {
+@@ -121,12 +102,11 @@ android {
+             minifyEnabled false
+             shrinkResources false
+             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+-            signingConfig signingConfigs.customDebug
+-            resValue "string", "app_name", "Amethyst (Debug)"
+-            resValue "string", "app_short_name", "Amethyst (Debug)"
+-            resValue 'string', 'application_package', 'org.angelauramc.amethyst.debug'
+-            resValue 'string', 'storageProviderAuthorities', 'org.angelauramc.amethyst.scoped.gamefolder.debug'
+-            resValue 'string', 'shareProviderAuthority', 'org.angelauramc.amethyst.scoped.controlfolder.debug'
++            resValue "string", "app_name", "SDVG Pocket (Preview)"
++            resValue "string", "app_short_name", "SDVG Pocket (Preview)"
++            resValue 'string', 'application_package', 'net.sdvg.pocket.debug'
++            resValue 'string', 'storageProviderAuthorities', 'net.sdvg.pocket.scoped.gamefolder.debug'
++            resValue 'string', 'shareProviderAuthority', 'net.sdvg.pocket.scoped.controlfolder.debug'
+         }
+         proguard {
+             initWith debug
+@@ -142,19 +122,13 @@ android {
+             // Don't set to true or java.awt will be a.a or something similar.
+             minifyEnabled false
+             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+-            signingConfig signingConfigs.customRelease
+             // defaultConfig already set
+             // multiDexEnabled = true
+             // debuggable = true
+-            resValue "string", "app_name", "Amethyst"
+-            resValue "string", "app_short_name", "Amethyst"
+-            resValue 'string', 'storageProviderAuthorities', 'org.angelauramc.amethyst.scoped.gamefolder'
+-            resValue 'string', 'application_package', 'org.angelauramc.amethyst'
+-        }
+-        gplay {
+-            initWith release
+-            signingConfig signingConfigs.googlePlayBuild
+-            matchingFallbacks = [ 'release' ]
++            resValue "string", "app_name", "SDVG Pocket"
++            resValue "string", "app_short_name", "SDVG Pocket"
++            resValue 'string', 'storageProviderAuthorities', 'net.sdvg.pocket.scoped.gamefolder'
++            resValue 'string', 'application_package', 'net.sdvg.pocket'
+         }
+     }
+ 
+diff --git a/app_pojavlauncher/src/main/AndroidManifest.xml b/app_pojavlauncher/src/main/AndroidManifest.xml
+index 296fb5a..5f329d7 100644
+--- a/app_pojavlauncher/src/main/AndroidManifest.xml
++++ b/app_pojavlauncher/src/main/AndroidManifest.xml
+@@ -28,12 +28,12 @@
+         android:resource="@xml/game_mode_config" />
+     <application
+         android:name=".PojavApplication"
+-        android:allowBackup="true"
++        android:allowBackup="false"
+         android:allowNativeHeapPointerTagging="false"
+         android:appCategory="game"
+-        android:hasFragileUserData="true"
+-        android:icon="@mipmap/ic_launcher"
+-        android:roundIcon="@mipmap/ic_launcher_round"
++        android:hasFragileUserData="false"
++        android:icon="@drawable/sdvg_pocket_icon"
++        android:roundIcon="@drawable/sdvg_pocket_icon"
+         android:isGame="true"
+         android:label="@string/app_name"
+         android:process=":launcher"
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/LauncherActivity.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/LauncherActivity.java
+index 8124b0c..8a1ce52 100644
+--- a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/LauncherActivity.java
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/LauncherActivity.java
+@@ -171,6 +171,16 @@ public class LauncherActivity extends BaseActivity {
+     };
+ 
+     private final ExtraListener<Boolean> mLaunchGameListener = (key, value) -> {
++        if (BuildConfig.SDVG_PREVIEW) {
++            Toast.makeText(this, R.string.sdvg_auth_unavailable, Toast.LENGTH_LONG).show();
++            ExtraCore.setValue(ExtraConstants.SELECT_AUTH_METHOD, true);
++            return false;
++        }
++        // Imported or fabricated local accounts must not satisfy the ownership gate.
++        if (mAccountSpinner.getSelectedAccount() != null && mAccountSpinner.getSelectedAccount().isLocal()) {
++            Toast.makeText(this, R.string.sdvg_auth_unavailable, Toast.LENGTH_LONG).show();
++            return false;
++        }
+         if(ProgressLayout.hasProcesses()){
+             Toast.makeText(this, R.string.tasks_ongoing, Toast.LENGTH_LONG).show();
+             return false;
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/authenticator/microsoft/MicrosoftBackgroundLogin.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/authenticator/microsoft/MicrosoftBackgroundLogin.java
+index 2667a5b..36a2345 100644
+--- a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/authenticator/microsoft/MicrosoftBackgroundLogin.java
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/authenticator/microsoft/MicrosoftBackgroundLogin.java
+@@ -113,7 +113,7 @@ public class MicrosoftBackgroundLogin {
+                 }
+ 
+             }catch (Exception e){
+-                Log.e("MicroAuth", "Exception thrown during authentication", e);
++
+                 if(errorListener != null)
+                     Tools.runOnUiThread(() -> errorListener.onLoginError(e));
+             }
+@@ -121,19 +121,23 @@ public class MicrosoftBackgroundLogin {
+         });
+     }
+ 
++    private static String getAuthorizedClientId() throws IOException {
++        // Deliberately fail closed until the authorized Pocket provider is implemented.
++        throw new IOException("SDVG Pocket account provider is not configured in this preview.");
++    }
++
+     public String acquireAccessToken(boolean isRefresh, String authcode) throws IOException, JSONException {
++        String clientId = getAuthorizedClientId();
+         URL url = new URL(authTokenUrl);
+-        Log.i("MicrosoftLogin", "isRefresh=" + isRefresh + ", authCode= "+authcode);
+ 
+         String formData = convertToFormData(
+-                "client_id", "00000000402b5328",
++                "client_id", clientId,
+                 isRefresh ? "refresh_token" : "code", authcode,
+                 "grant_type", isRefresh ? "refresh_token" : "authorization_code",
+                 "redirect_url", "https://login.live.com/oauth20_desktop.srf",
+                 "scope", "service::user.auth.xboxlive.com::MBI_SSL"
+         );
+ 
+-        Log.i("MicroAuth", formData);
+ 
+         //да пошла yf[eq1 она ваша джава 11
+         HttpURLConnection conn = (HttpURLConnection)url.openConnection();
+@@ -152,7 +156,7 @@ public class MicrosoftBackgroundLogin {
+             JSONObject jo = new JSONObject(Tools.read(conn.getInputStream()));
+             msRefreshToken = jo.getString("refresh_token");
+             conn.disconnect();
+-            Log.i("MicrosoftLogin","Acess Token = " + jo.getString("access_token"));
++
+             return jo.getString("access_token");
+             //acquireXBLToken(jo.getString("access_token"));
+         }else{
+@@ -183,7 +187,7 @@ public class MicrosoftBackgroundLogin {
+         if(conn.getResponseCode() >= 200 && conn.getResponseCode() < 300) {
+             JSONObject jo = new JSONObject(Tools.read(conn.getInputStream()));
+             conn.disconnect();
+-            Log.i("MicrosoftLogin","Xbl Token = "+jo.getString("Token"));
++
+             return jo.getString("Token");
+             //acquireXsts(jo.getString("Token"));
+         }else{
+@@ -204,10 +208,10 @@ public class MicrosoftBackgroundLogin {
+         data.put("TokenType", "JWT");
+ 
+         String req = data.toString();
+-        Log.i("MicroAuth", req);
++
+         HttpURLConnection conn = (HttpURLConnection)url.openConnection();
+         setCommonProperties(conn, req);
+-        Log.i("MicroAuth", conn.getRequestMethod());
++
+         conn.connect();
+ 
+         try(OutputStream wr = conn.getOutputStream()) {
+@@ -219,7 +223,7 @@ public class MicrosoftBackgroundLogin {
+             String uhs = jo.getJSONObject("DisplayClaims").getJSONArray("xui").getJSONObject(0).getString("uhs");
+             String token = jo.getString("Token");
+             conn.disconnect();
+-            Log.i("MicrosoftLogin","Xbl Xsts = " + token + "; Uhs = " + uhs);
++
+             return new String[]{uhs, token};
+             //acquireMinecraftToken(uhs,jo.getString("Token"));
+         }else if(conn.getResponseCode() == 401) {
+@@ -255,7 +259,7 @@ public class MicrosoftBackgroundLogin {
+             expiresAt = System.currentTimeMillis() + 86400000;
+             JSONObject jo = new JSONObject(Tools.read(conn.getInputStream()));
+             conn.disconnect();
+-            Log.i("MicrosoftLogin","MC token: "+jo.getString("access_token"));
++
+             mcToken = jo.getString("access_token");
+             //checkMcProfile(jo.getString("access_token"));
+             return jo.getString("access_token");
+@@ -321,7 +325,7 @@ public class MicrosoftBackgroundLogin {
+             }
+         }
+         catch (JSONException e){
+-            Log.w("MicrosoftLogin", "Either the Auth API was changed or this account does not own Minecraft! Assuming the latter.");
++
+             doesOwnGame = false;
+         }
+ 
+@@ -341,7 +345,7 @@ public class MicrosoftBackgroundLogin {
+             if(conn.getResponseCode() >= 200 && conn.getResponseCode() < 300) {
+                 String s= Tools.read(conn.getInputStream());
+                 conn.disconnect();
+-                Log.i("MicrosoftLogin","profile:" + s);
++
+                 JSONObject jsonObject = new JSONObject(s);
+                 String name = (String) jsonObject.get("name");
+                 String uuid = (String) jsonObject.get("id");
+@@ -350,17 +354,17 @@ public class MicrosoftBackgroundLogin {
+                 );
+                 doesOwnGame = true;
+                 hasProfile = true;
+-                Log.i("MicrosoftLogin","UserName = " + name);
+-                Log.i("MicrosoftLogin","Uuid Minecraft = " + uuidDashes);
++
++
+                 mcName = name;
+                 mcUuid = uuidDashes;
+                 break;
+             } else if (conn.getResponseCode() == 404){
+-                Log.i("MicrosoftLogin","It seems that this Microsoft Account does not have a Minecraft profile, checking for ownership.");
++
+                 hasProfile = false;
+                 break;
+             } else if (conn.getResponseCode() == 401){
+-                Log.e("MicrosoftLogin", "You screwed up the auth code somewhere");
++
+                 throw getResponseThrowable(conn);
+             } else if (retryCount == 4) {
+                 throw getResponseThrowable(conn);
+@@ -388,7 +392,7 @@ public class MicrosoftBackgroundLogin {
+             conn.setRequestProperty("Content-Length", Integer.toString(formData.getBytes(StandardCharsets.UTF_8).length));
+             conn.setRequestMethod("POST");
+         }catch (ProtocolException e) {
+-            Log.e("MicrosoftAuth", e.toString());
++
+         }
+         conn.setUseCaches(false);
+         conn.setDoInput(true);
+@@ -411,7 +415,7 @@ public class MicrosoftBackgroundLogin {
+     }
+ 
+     private RuntimeException getResponseThrowable(HttpURLConnection conn) throws IOException {
+-        Log.i("MicrosoftLogin", "Error code: " + conn.getResponseCode() + ": " + conn.getResponseMessage());
++
+         if(conn.getResponseCode() == 429) {
+             return new PresentedException(R.string.microsoft_login_retry_later);
+         }
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/MicrosoftLoginFragment.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/MicrosoftLoginFragment.java
+index b95d07a..ef8b80c 100644
+--- a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/MicrosoftLoginFragment.java
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/MicrosoftLoginFragment.java
+@@ -1,132 +1,66 @@
+ package net.kdt.pojavlaunch.fragments;
+ 
+-import android.annotation.SuppressLint;
+-import android.graphics.Bitmap;
+-import android.net.Uri;
++import android.app.ActivityManager;
++import android.content.Context;
++import android.content.pm.ConfigurationInfo;
++import android.os.Build;
+ import android.os.Bundle;
+-import android.util.Log;
++import android.os.StatFs;
++import android.text.format.Formatter;
+ import android.view.LayoutInflater;
+ import android.view.View;
+ import android.view.ViewGroup;
+-import android.webkit.CookieManager;
+-import android.webkit.WebSettings;
+-import android.webkit.WebView;
+-import android.webkit.WebViewClient;
+-import android.widget.Toast;
+-
+-import androidx.annotation.NonNull;
++import android.widget.LinearLayout;
++import android.widget.ScrollView;
++import android.widget.TextView;
+ import androidx.fragment.app.Fragment;
+-
+ import net.kdt.pojavlaunch.R;
+-import net.kdt.pojavlaunch.Tools;
+-import net.kdt.pojavlaunch.extra.ExtraConstants;
+-import net.kdt.pojavlaunch.extra.ExtraCore;
+ 
+ public class MicrosoftLoginFragment extends Fragment {
+     public static final String TAG = "MICROSOFT_LOGIN_FRAGMENT";
+-    private WebView mWebview;
+-    // Technically the client is blank (or there is none) when the fragment is initialized
+-    private boolean mBlankClient = true;
+-
+-    @Override
+-    public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+-        mWebview = (WebView) inflater.inflate(R.layout.fragment_microsoft_login, container, false);
+-        setWebViewSettings();
+-        if(savedInstanceState == null) startNewSession();
+-        else restoreWebViewState(savedInstanceState);
+-        return mWebview;
+-    }
+-
+-    // WebView.restoreState() does not restore the WebSettings or the client, so set them there
+-    // separately. Note that general state should not be altered here (aka no loading pages, no manipulating back/front lists),
+-    // to avoid "undesirable side-effects"
+-    @SuppressLint("SetJavaScriptEnabled")
+-    private void setWebViewSettings() {
+-        WebSettings settings = mWebview.getSettings();
+-        settings.setJavaScriptEnabled(true);
+-        mWebview.setWebViewClient(new WebViewTrackClient());
+-        mBlankClient = false;
+-    }
+ 
+-    private void startNewSession() {
+-        CookieManager.getInstance().removeAllCookies((b)->{
+-            mWebview.clearHistory();
+-            mWebview.clearCache(true);
+-            mWebview.clearFormData();
+-            mWebview.clearHistory();
+-            mWebview.loadUrl("https://login.live.com/oauth20_authorize.srf" +
+-                    "?client_id=00000000402b5328" +
+-                    "&response_type=code" +
+-                    "&scope=service%3A%3Auser.auth.xboxlive.com%3A%3AMBI_SSL" +
+-                    "&redirect_url=https%3A%2F%2Flogin.live.com%2Foauth20_desktop.srf");
+-        });
+-    }
+-
+-    private void restoreWebViewState(Bundle savedInstanceState) {
+-        Log.i("MSAuthFragment","Restoring state...");
+-        if(mWebview.restoreState(savedInstanceState) == null) {
+-            Log.w("MSAuthFragment", "Failed to restore state, starting afresh");
+-            // if, for some reason, we failed to restore our session,
+-            // just start afresh
+-            startNewSession();
++    @Override public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle state) {
++        Context ctx = requireContext();
++        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
++        ScrollView scroll = new ScrollView(ctx);
++        LinearLayout body = new LinearLayout(ctx);
++        body.setOrientation(LinearLayout.VERTICAL);
++        body.setPadding(pad, pad, pad, pad);
++        body.setBackgroundColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.background_app));
++        scroll.addView(body);
++
++        ActivityManager manager = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
++        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
++        if (manager != null) manager.getMemoryInfo(memory);
++        ConfigurationInfo graphics = manager == null ? null : manager.getDeviceConfigurationInfo();
++        String ram = memory.totalMem > 0 ? Formatter.formatShortFileSize(ctx, memory.totalMem) : "—";
++        String free = "—";
++        try {
++            free = Formatter.formatShortFileSize(ctx, new StatFs(ctx.getFilesDir().getAbsolutePath()).getAvailableBytes());
++        } catch (IllegalArgumentException ignored) {
++            // The account screen works even when Android cannot report free space.
+         }
++        String abi = Build.SUPPORTED_ABIS.length == 0 ? "—" : Build.SUPPORTED_ABIS[0];
++        String gl = graphics == null ? "—" : graphics.getGlEsVersion();
++
++        addLine(body, getString(R.string.sdvg_device_title), 24, 0);
++        addLine(body, getString(R.string.sdvg_device_summary, Build.VERSION.SDK_INT, abi, ram, free, gl), 16, pad / 2);
++        addLine(body, getString(R.string.sdvg_auth_unavailable), 17, pad);
++        addLine(body, getString(R.string.sdvg_device_disclaimer), 14, pad / 2);
++        return scroll;
+     }
+ 
+-    @Override
+-    public void onStart() {
+-        super.onStart();
+-        // If we have switched to a blank client and haven't fully gone though the lifecycle callbacks to restore it,
+-        // restore it here.
+-        if(mBlankClient) mWebview.setWebViewClient(new WebViewTrackClient());
+-    }
+-
+-    @Override
+-    public void onSaveInstanceState(@NonNull Bundle outState) {
+-        // Since the value cannot be null, just create a "blank" client. This is done to not let Android
+-        // kill us if something happens after the state gets saved, when we can't do fragment transitions
+-        mWebview.setWebViewClient(new WebViewClient());
+-        // For some dumb reason state is saved even when Android won't actually destroy the activity.
+-        // Let the fragment know that the client is blank so that we can restore it in onStart()
+-        // (it was the earliest lifecycle call actually invoked in this case)
+-        mBlankClient = true;
+-        super.onSaveInstanceState(outState);
+-        mWebview.saveState(outState);
+-    }
+-
+-    /* Expose webview actions to others */
+-    public boolean canGoBack(){ return mWebview.canGoBack();}
+-    public void goBack(){ mWebview.goBack();}
+-
+-    /** Client to track when to sent the data to the launcher */
+-    class WebViewTrackClient extends WebViewClient {
+-
+-        @Override
+-        public boolean shouldOverrideUrlLoading(WebView view, String url) {
+-            if(url.startsWith("ms-xal-00000000402b5328")) {
+-                // Should be captured by the activity to kill the fragment and get
+-                ExtraCore.setValue(ExtraConstants.MICROSOFT_LOGIN_TODO, Uri.parse(url));
+-                Toast.makeText(view.getContext(), "Login started !", Toast.LENGTH_SHORT).show();
+-                Tools.backToMainMenu(requireActivity());
+-
+-                return true;
+-            }
+-
+-            // Sometimes, the user just clicked cancel
+-            if(url.contains("res=cancel")){
+-                requireActivity().onBackPressed();
+-                return true;
+-            }
+-
+-
+-            return super.shouldOverrideUrlLoading(view, url);
+-        }
+-
+-        @Override
+-        public void onPageStarted(WebView view, String url, Bitmap favicon) {}
+-
+-        @Override
+-        public void onPageFinished(WebView view, String url) {}
++    private void addLine(LinearLayout parent, String copy, int size, int margin) {
++        TextView text = new TextView(parent.getContext());
++        text.setText(copy);
++        text.setTextSize(size);
++        text.setTextColor(androidx.core.content.ContextCompat.getColor(parent.getContext(), R.color.primary_text));
++        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
++                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
++        params.topMargin = margin;
++        parent.addView(text, params);
+     }
+ 
+-
++    public boolean canGoBack() { return false; }
++    public void goBack() { /* No WebView in this build. */ }
+ }
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/SelectAuthFragment.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/SelectAuthFragment.java
+index 5166206..5760180 100644
+--- a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/SelectAuthFragment.java
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/SelectAuthFragment.java
+@@ -1,7 +1,5 @@
+ package net.kdt.pojavlaunch.fragments;
+ 
+-import static net.kdt.pojavlaunch.Tools.hasNoOnlineProfileDialog;
+-
+ import android.os.Bundle;
+ import android.view.View;
+ import android.widget.Button;
+@@ -26,6 +24,6 @@ public class SelectAuthFragment extends Fragment {
+         Button mLocalButton = view.findViewById(R.id.button_local_authentication);
+ 
+         mMicrosoftButton.setOnClickListener(v -> Tools.swapFragment(requireActivity(), MicrosoftLoginFragment.class, MicrosoftLoginFragment.TAG, null));
+-        mLocalButton.setOnClickListener(v -> hasNoOnlineProfileDialog(requireActivity(), () -> Tools.swapFragment(requireActivity(), LocalLoginFragment.class, LocalLoginFragment.TAG, null)));
++        mLocalButton.setVisibility(View.GONE);
+     }
+ }
+diff --git a/app_pojavlauncher/src/main/res/layout-land/fragment_launcher.xml b/app_pojavlauncher/src/main/res/layout-land/fragment_launcher.xml
+index 3cf2f0b..b26edb9 100644
+--- a/app_pojavlauncher/src/main/res/layout-land/fragment_launcher.xml
++++ b/app_pojavlauncher/src/main/res/layout-land/fragment_launcher.xml
+@@ -22,6 +22,21 @@
+         <androidx.constraintlayout.widget.ConstraintLayout
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content">
++            <TextView
++                android:id="@+id/sdvg_heading"
++                android:layout_width="0dp"
++                android:layout_height="wrap_content"
++                android:paddingStart="20dp"
++                android:paddingEnd="20dp"
++                android:paddingTop="16dp"
++                android:paddingBottom="10dp"
++                android:text="@string/sdvg_home_heading"
++                android:textColor="@color/primary_text"
++                android:textSize="24sp"
++                android:textStyle="bold"
++                app:layout_constraintTop_toTopOf="parent"
++                app:layout_constraintStart_toStartOf="parent"
++                app:layout_constraintEnd_toEndOf="parent" />
+             <androidx.constraintlayout.widget.Guideline
+                 android:id="@+id/center_guideline"
+                 android:layout_width="0dp"
+@@ -34,7 +49,7 @@
+                 android:layout_width="0dp"
+                 android:drawableStart="@drawable/ic_menu_news"
+                 android:text="@string/mcl_tab_wiki"
+-                app:layout_constraintTop_toTopOf="parent"
++                app:layout_constraintTop_toBottomOf="@id/sdvg_heading"
+                 app:layout_constraintStart_toStartOf="parent"
+                 app:layout_constraintEnd_toStartOf="@id/social_divider"/>
+             <View
+@@ -51,7 +66,7 @@
+                 android:layout_width="0dp"
+                 android:drawableStart="@drawable/ic_discord"
+                 android:text="@string/mcl_button_discord"
+-                app:layout_constraintTop_toTopOf="parent"
++                app:layout_constraintTop_toBottomOf="@id/sdvg_heading"
+                 app:layout_constraintEnd_toEndOf="parent"
+                 app:layout_constraintStart_toEndOf="@id/social_divider"/>
+ 
+@@ -119,7 +134,7 @@
+         android:layout_marginEnd="@dimen/_8sdp"
+ 
+         android:background="?android:attr/selectableItemBackground"
+-        android:src="@drawable/ic_edit_profile"
++        android:src="@drawable/ic_edit_profile" android:contentDescription="@string/sdvg_edit_profile" android:tint="@color/primary_text"
+         app:layout_constraintBottom_toBottomOf="@+id/mc_version_spinner"
+         app:layout_constraintEnd_toStartOf="@+id/play_button"
+         app:layout_constraintTop_toTopOf="@+id/mc_version_spinner" />
+@@ -143,7 +158,7 @@
+ 
+ 
+         android:layout_marginEnd="@dimen/_8sdp"
+-        android:text="@string/main_play"
++        android:text="@string/main_play" android:textColor="@color/sdvg_cta_text" android:contentDescription="@string/main_play"
+         android:textAllCaps="true"
+         app:layout_constraintBottom_toBottomOf="@+id/mc_version_spinner"
+         app:layout_constraintEnd_toEndOf="parent"
+diff --git a/app_pojavlauncher/src/main/res/layout/fragment_launcher.xml b/app_pojavlauncher/src/main/res/layout/fragment_launcher.xml
+index ad6f722..845e3a0 100644
+--- a/app_pojavlauncher/src/main/res/layout/fragment_launcher.xml
++++ b/app_pojavlauncher/src/main/res/layout/fragment_launcher.xml
+@@ -18,7 +18,22 @@
+ 		<androidx.constraintlayout.widget.ConstraintLayout
+ 			android:layout_width="match_parent"
+ 			android:layout_height="wrap_content">
+-			<androidx.constraintlayout.widget.Guideline
++			<TextView
++                android:id="@+id/sdvg_heading"
++                android:layout_width="0dp"
++                android:layout_height="wrap_content"
++                android:paddingStart="20dp"
++                android:paddingEnd="20dp"
++                android:paddingTop="16dp"
++                android:paddingBottom="10dp"
++                android:text="@string/sdvg_home_heading"
++                android:textColor="@color/primary_text"
++                android:textSize="24sp"
++                android:textStyle="bold"
++                app:layout_constraintTop_toTopOf="parent"
++                app:layout_constraintStart_toStartOf="parent"
++                app:layout_constraintEnd_toEndOf="parent" />
++            <androidx.constraintlayout.widget.Guideline
+ 				android:id="@+id/center_guideline"
+ 				android:layout_width="0dp"
+ 				android:layout_height="0dp"
+@@ -30,7 +45,7 @@
+ 				android:layout_width="0dp"
+ 				android:text="@string/mcl_tab_wiki"
+ 				android:drawableStart="@drawable/ic_menu_news"
+-				app:layout_constraintTop_toTopOf="parent"
++				app:layout_constraintTop_toBottomOf="@id/sdvg_heading"
+ 				app:layout_constraintStart_toStartOf="parent"
+ 				app:layout_constraintEnd_toStartOf="@id/social_divider" />
+ 			<View
+@@ -47,7 +62,7 @@
+ 				android:layout_width="0dp"
+ 				android:text="@string/mcl_button_discord"
+ 				android:drawableStart="@drawable/ic_discord"
+-				app:layout_constraintTop_toTopOf="parent"
++				app:layout_constraintTop_toBottomOf="@id/sdvg_heading"
+ 				app:layout_constraintStart_toEndOf="@id/social_divider"
+ 				app:layout_constraintEnd_toEndOf="parent"/>
+ 
+@@ -108,7 +123,7 @@
+ 		android:layout_height="@dimen/_52sdp"
+ 		android:background="?android:attr/selectableItemBackground"
+ 
+-		android:src="@drawable/ic_edit_profile"
++		android:src="@drawable/ic_edit_profile" android:contentDescription="@string/sdvg_edit_profile" android:tint="@color/primary_text"
+ 		app:layout_constraintBottom_toBottomOf="@+id/mc_version_spinner"
+ 		app:layout_constraintEnd_toEndOf="parent"
+ 		app:layout_constraintTop_toTopOf="@+id/mc_version_spinner" />
+@@ -134,7 +149,7 @@
+ 		android:layout_marginBottom="@dimen/_15sdp"
+ 
+ 		android:textAllCaps="true"
+-		android:text="@string/main_play"
++		android:text="@string/main_play" android:textColor="@color/sdvg_cta_text" android:contentDescription="@string/main_play"
+ 		app:layout_constraintBottom_toBottomOf="parent"
+ 		/>
+ 
+diff --git a/app_pojavlauncher/src/main/res/values-land/styles.xml b/app_pojavlauncher/src/main/res/values-land/styles.xml
+index afdf923..683021f 100644
+--- a/app_pojavlauncher/src/main/res/values-land/styles.xml
++++ b/app_pojavlauncher/src/main/res/values-land/styles.xml
+@@ -1,8 +1,13 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <!-- Light or not? -->
+-    <style name="AppTheme" parent="@style/Theme.AppCompat.NoActionBar">
++    <style name="AppTheme" parent="@style/Theme.AppCompat.DayNight.NoActionBar">
+         <item name="windowNoTitle">true</item>
++        <item name="colorAccent">@color/sdvg_accent</item>
++        <item name="colorControlNormal">@color/primary_text</item>
++        <item name="android:windowBackground">@color/background_app</item>
++        <item name="android:windowLightStatusBar">@bool/sdvg_light_system_bars</item>
++        <item name="android:windowLightNavigationBar">@bool/sdvg_light_system_bars</item>
+         <item name="windowActionBar">false</item>
+         <item name="android:windowContentOverlay">@null</item>
+         <item name="android:statusBarColor">@color/background_status_bar</item>
+diff --git a/app_pojavlauncher/src/main/res/values/colors.xml b/app_pojavlauncher/src/main/res/values/colors.xml
+index 927d969..a8b8715 100644
+--- a/app_pojavlauncher/src/main/res/values/colors.xml
++++ b/app_pojavlauncher/src/main/res/values/colors.xml
+@@ -3,13 +3,18 @@
+     <color name="control_button_color">#4CC4C4C4</color>
+     <color name="control_button_pressed_color">#4D000000</color>
+ 
+-    <color name="minebutton_color">#9649b8</color>
+-    <color name="background_app">#181818</color>
++    <color name="minebutton_color">#4A327D</color>
++    <color name="background_app">#F5F5FA</color>
+     <color name="divider">@color/background_overlay</color>
+-    <color name="background_overlay">#464646</color>
+-    <color name="background_status_bar">#242424</color>
+-    <color name="background_bottom_bar">#232323</color>
++    <color name="background_overlay">#DBD9E7</color>
++    <color name="background_status_bar">#F5F5FA</color>
++    <color name="background_bottom_bar">#F0EFF7</color>
+ 
+-    <color name="primary_text">#FFFFFF</color>
+-    <color name="secondary_text">#B2B2B2</color>
++    <color name="primary_text">#231F34</color>
++    <color name="secondary_text">#514B66</color>
++    <color name="sdvg_accent">#50398D</color>
++    <color name="sdvg_surface">#FFFFFF</color>
++    <color name="sdvg_border">#DBD7E8</color>
++    <color name="sdvg_cta_text">#FFFFFF</color>
++    <bool name="sdvg_light_system_bars">true</bool>
+ </resources>
+\ No newline at end of file
+diff --git a/app_pojavlauncher/src/main/res/values/styles.xml b/app_pojavlauncher/src/main/res/values/styles.xml
+index 4da162a..b675527 100644
+--- a/app_pojavlauncher/src/main/res/values/styles.xml
++++ b/app_pojavlauncher/src/main/res/values/styles.xml
+@@ -1,8 +1,13 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <!-- Light or not? -->
+-    <style name="AppTheme" parent="@style/Theme.AppCompat.NoActionBar">
++    <style name="AppTheme" parent="@style/Theme.AppCompat.DayNight.NoActionBar">
+         <item name="windowNoTitle">true</item>
++        <item name="colorAccent">@color/sdvg_accent</item>
++        <item name="colorControlNormal">@color/primary_text</item>
++        <item name="android:windowBackground">@color/background_app</item>
++        <item name="android:windowLightStatusBar">@bool/sdvg_light_system_bars</item>
++        <item name="android:windowLightNavigationBar">@bool/sdvg_light_system_bars</item>
+         <item name="windowActionBar">false</item>
+         <item name="android:windowContentOverlay">@null</item>
+         <item name="android:statusBarColor">@color/background_status_bar</item>
+diff --git a/app_pojavlauncher/src/main/res/values-night/colors.xml b/app_pojavlauncher/src/main/res/values-night/colors.xml
+new file mode 100644
+index 0000000..02e3b9f
+--- /dev/null
++++ b/app_pojavlauncher/src/main/res/values-night/colors.xml
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <color name="control_button_color">#4CC4C4C4</color>
++    <color name="control_button_pressed_color">#4D000000</color>
++
++    <color name="minebutton_color">#9A82EA</color>
++    <color name="background_app">#15151D</color>
++    <color name="divider">@color/background_overlay</color>
++    <color name="background_overlay">#353543</color>
++    <color name="background_status_bar">#15151D</color>
++    <color name="background_bottom_bar">#1D1D28</color>
++
++    <color name="primary_text">#F5F3FC</color>
++    <color name="secondary_text">#C0B9D2</color>
++    <color name="sdvg_accent">#B9A5FF</color>
++    <color name="sdvg_surface">#242332</color>
++    <color name="sdvg_border">#494558</color>
++    <color name="sdvg_cta_text">#171124</color>
++    <bool name="sdvg_light_system_bars">false</bool>
++</resources>
+\ No newline at end of file
+diff --git a/app_pojavlauncher/src/main/res/values/sdvg_strings.xml b/app_pojavlauncher/src/main/res/values/sdvg_strings.xml
+new file mode 100644
+index 0000000..f1f07ca
+--- /dev/null
++++ b/app_pojavlauncher/src/main/res/values/sdvg_strings.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="sdvg_edit_profile">Edit launch profile</string>
++    <string name="sdvg_home_heading">Your Java library</string>
++    <string name="sdvg_auth_unavailable">Microsoft accounts are not connected in this preview. A registered, approved sign-in integration is required before enabling gameplay.</string>
++    <string name="sdvg_device_title">Device readiness</string>
++    <string name="sdvg_device_summary">Android API %1$d • ABI: %2$s\nRAM: %3$s • Free space: %4$s\nOpenGL ES: %5$s</string>
++    <string name="sdvg_device_disclaimer">These are device capabilities, not a game test. This preview does not launch Minecraft.</string>
++</resources>
+diff --git a/app_pojavlauncher/src/main/res/values-ru/sdvg_strings.xml b/app_pojavlauncher/src/main/res/values-ru/sdvg_strings.xml
+new file mode 100644
+index 0000000..c35747c
+--- /dev/null
++++ b/app_pojavlauncher/src/main/res/values-ru/sdvg_strings.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="sdvg_edit_profile">Изменить профиль запуска</string>
++    <string name="sdvg_home_heading">Библиотека Java</string>
++    <string name="sdvg_auth_unavailable">В этой предварительной сборке вход Microsoft не подключён. Для запуска игры нужна отдельная одобренная интеграция входа.</string>
++    <string name="sdvg_device_title">Проверка устройства</string>
++    <string name="sdvg_device_summary">Android API %1$d • ABI: %2$s\nОЗУ: %3$s • Свободно: %4$s\nOpenGL ES: %5$s</string>
++    <string name="sdvg_device_disclaimer">Это характеристики устройства, а не тест игры. Эта предварительная сборка не запускает Minecraft.</string>
++</resources>
+diff --git a/app_pojavlauncher/src/main/res/drawable/sdvg_pocket_icon.xml b/app_pojavlauncher/src/main/res/drawable/sdvg_pocket_icon.xml
+new file mode 100644
+index 0000000..ec4de9a
+--- /dev/null
++++ b/app_pojavlauncher/src/main/res/drawable/sdvg_pocket_icon.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
++    <path android:fillColor="#F4F2FF" android:pathData="M48,2 A46,46 0,1 0,48 94 A46,46 0,1 0,48 2"/>
++    <path android:fillColor="#544184" android:pathData="M48,13 L78,34 L74,66 L48,83 L22,66 L18,34 Z"/>
++    <path android:fillColor="#FFFFFF" android:pathData="M36,30 L57,30 L63,37 L52,37 L52,58 L63,58 L57,65 L36,65 L30,58 L42,58 L42,37 L30,37 Z"/>
++</vector>
