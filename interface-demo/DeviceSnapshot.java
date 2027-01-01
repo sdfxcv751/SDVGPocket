@@ -1,4 +1,4 @@
-package io.sdvg.pocket.preview.check;
+package io.sdvg.pocket.preview.lite;
 
 import java.util.Arrays;
 

@@ -1,4 +1,4 @@
-package io.sdvg.pocket.preview.check;
+package io.sdvg.pocket.preview.lite;
 
 public final class DeviceSnapshotTest {
     private static void equal(Object expected, Object actual) {

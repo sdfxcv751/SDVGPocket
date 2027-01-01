@@ -1,0 +1,62 @@
+name: Android Lite planner (branch checks only)
+on:
+  push:
+    branches: [features/pocket-lite-planner]
+    paths: ['interface-demo/**', '.github/workflows/pocket-lite.yml']
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    if: github.repository_id == '1520617962'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build, sign and check the isolated interface demo
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          tools="$sdk/build-tools/35.0.0"
+          androidjar="$sdk/platforms/android-35/android.jar"
+          test -f "$androidjar"
+          for exe in aapt2 d8 zipalign apksigner; do test -x "$tools/$exe"; done
+          work="$RUNNER_TEMP/sdvg-pocket-interface"
+          mkdir -p "$work/classes" "$work/tests" "$work/dex"
+          src=interface-demo
+          javac --release 8 -cp "$androidjar" -d "$work/classes" "$src/PreviewActivity.java" "$src/DeviceSnapshot.java" "$src/LaunchPlan.java"
+          javac --release 8 -cp "$work/classes" -d "$work/tests" "$src/DeviceSnapshotTest.java" "$src/LaunchPlanTest.java"
+          java -cp "$work/classes:$work/tests" io.sdvg.pocket.preview.lite.DeviceSnapshotTest
+          java -cp "$work/classes:$work/tests" io.sdvg.pocket.preview.lite.LaunchPlanTest
+          jar cf "$work/classes.jar" -C "$work/classes" .
+          "$tools/d8" --min-api 26 --lib "$androidjar" --output "$work/dex" "$work/classes.jar"
+          "$tools/aapt2" link -I "$androidjar" --manifest "$src/AndroidManifest.xml" -o "$work/base.apk"
+          zip -q -0 -j "$work/base.apk" "$work/dex/classes.dex"
+          "$tools/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
+          keytool -genkeypair -keystore "$work/demo.jks" -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 3650 -alias demo -dname 'CN=SDVG Pocket Lite Planner - Test'
+          apk="$work/SDVGPocket-lite-planner-test.apk"
+          "$tools/apksigner" sign --ks "$work/demo.jks" --ks-key-alias demo --ks-pass pass:android --key-pass pass:android --out "$apk" "$work/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/aapt2" dump badging "$apk" > "$work/manifest.txt"
+          grep -F "package: name='io.sdvg.pocket.preview.lite' versionCode='3'" "$work/manifest.txt"
+          "$tools/aapt2" dump permissions "$apk" > "$work/permissions.txt"
+          if grep -F 'uses-permission:' "$work/permissions.txt"; then exit 1; fi
+          python3 - "$apk" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              entries = set(apk.namelist())
+              assert {"AndroidManifest.xml", "classes.dex"} <= entries
+              assert all(name in {"AndroidManifest.xml", "classes.dex", "resources.arsc"} or
+                         name.startswith("META-INF/") for name in entries), entries
+          print("APK scope verified: no assets, game files, engine, or native libraries")
+          PY
+          wc -c "$apk"
+          (cd "$work" && sha256sum SDVGPocket-lite-planner-test.apk | tee SDVGPocket-lite-planner-test.apk.sha256)
+      - name: Launch the demo and use the device screen on Android
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          bash interface-demo/run-smoke.sh "$sdk" "$RUNNER_TEMP/sdvg-pocket-interface/SDVGPocket-lite-planner-test.apk"

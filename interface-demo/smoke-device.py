@@ -5,7 +5,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PKG = "io.sdvg.pocket.preview.check"
+PKG = "io.sdvg.pocket.preview.lite"
 COMPONENT = PKG + "/.PreviewActivity"
 
 def adb(*args, timeout=30):
@@ -19,13 +19,15 @@ def tree():
 def on_screen(label):
     observed = []
     errors = []
-    for _ in range(12):
+    for attempt in range(12):
         try:
             root = tree()
             observed = [(n.get("package"), n.get("text"), n.get("content-desc")) for n in root.iter("node") if n.get("text") or n.get("content-desc")]
-            hit = next((node for node in root.iter("node") if node.get("text") == label), None)
+            hit = next((node for node in root.iter("node") if node.get("package")==PKG and node.get("text") == label), None)
             if hit is not None:
                 return hit
+            if attempt in (2, 5, 8):
+                adb("shell", "input", "swipe", "540", "1840", "540", "840", "380")
         except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
             errors.append(str(exc))
         time.sleep(0.7)
@@ -45,6 +47,21 @@ def launch():
     assert "Status: ok" in result, result
 
 launch()
+tap("Подобрать настройки")
+on_screen("Профили производительности")
+on_screen("Выбрано: Авто")
+tap("Выбрать сбалансированный")
+on_screen("Выбрано: Сбалансированный")
+on_screen("85% рендер • 45 FPS • 8 чанков обзора • 5 чанков симуляции")
+tap("Выбрать лёгкий")
+on_screen("Выбрано: Лёгкий")
+on_screen("70% рендер • 30 FPS • 5 чанков обзора • 5 чанков симуляции")
+tap("Скопировать настройки")
+launch()
+tap("Подобрать настройки")
+on_screen("Выбрано: Лёгкий")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+on_screen("Подобрать настройки")
 tap("Проверить устройство")
 on_screen("Проверка устройства")
 for metric in ("Android", "Архитектура", "ОЗУ устройства", "Свободно во внутренней памяти", "OpenGL ES"):
@@ -64,3 +81,14 @@ on_screen("Включить светлую тему")
 tap("Включить светлую тему")
 on_screen("Включить тёмную тему")
 print("Android activity smoke: launcher entry, device readings, refresh, Back, and theme persistence passed")
+
+# Simple launch observations on this emulator; not comparative and not a performance assertion.
+samples = []
+for _ in range(3):
+    result = adb("shell", "am", "start", "-S", "-W", "-n", COMPONENT)
+    assert "Status: ok" in result, result
+    match = re.search(r"^TotalTime:\s*(\d+)", result, re.M)
+    if match is not None: samples.append(int(match.group(1)))
+print("Emulated cold activity start samples (ms):", samples)
+pss = adb("shell", "dumpsys", "meminfo", PKG)
+print("Emulated UI memory:", next((line.strip() for line in pss.splitlines() if "TOTAL PSS:" in line), "not reported"))
