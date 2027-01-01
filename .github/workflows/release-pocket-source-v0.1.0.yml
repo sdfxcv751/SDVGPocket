@@ -1,0 +1,44 @@
+name: Publish SDVG Pocket 0.1.0 source prerelease
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/releases/v0.1.0-source.md'
+
+permissions: {}
+concurrency:
+  group: sdvg-pocket-source-v0.1.0
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository_id == '1520617962' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish only checked sources; no APK or binary attachments
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_REPO: ${{ github.repository }}
+          VERIFICATION_COMMIT: f4bc6edf0aade703a2487185732c17c725aa32f6
+          RELEASE_TAG: v0.1.0-source
+          NOTES_FILE: docs/releases/v0.1.0-source.md
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$RELEASE_REPO" --jq '.id')" = 1520617962
+          test "$(gh api "repos/$RELEASE_REPO" --jq '.private')" = false
+          test "$(gh api "repos/$RELEASE_REPO/actions/runs/53152182858" --jq '.head_sha + ":" + .conclusion')" = "$VERIFICATION_COMMIT:success"
+          test -s "$NOTES_FILE"
+          if ! gh release view "$RELEASE_TAG" --repo "$RELEASE_REPO" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --repo "$RELEASE_REPO" --target "$VERIFICATION_COMMIT" \
+              --prerelease --title "SDVG Pocket 0.1.0 — Source Preview" --notes-file "$NOTES_FILE"
+          fi
+          test "$(gh api "repos/$RELEASE_REPO/git/ref/tags/$RELEASE_TAG" --jq '.object.sha')" = "$VERIFICATION_COMMIT"
+          gh release view "$RELEASE_TAG" --repo "$RELEASE_REPO" --json isDraft,isPrerelease,assets,url \
+            --jq 'select(.isDraft == false and .isPrerelease == true and (.assets | length) == 0) | .url' | grep -Fx "https://github.com/$RELEASE_REPO/releases/tag/$RELEASE_TAG"
