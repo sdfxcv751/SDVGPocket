@@ -29,7 +29,7 @@ jobs:
           java tests/ParseJava.java "${inputs[@]}"
   preview:
     needs: source
-    if: github.event_name == 'workflow_dispatch' && inputs.build_preview_apk
+    if: github.event_name == 'workflow_dispatch' && inputs.build_preview_apk || github.event_name == 'push' && github.ref == 'refs/heads/diagnostics/android-debug-build-v0.1'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
