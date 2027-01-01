@@ -30,7 +30,7 @@ jobs:
   preview:
     needs: source
     if: github.event_name == 'workflow_dispatch' && inputs.build_preview_apk || github.event_name == 'push' && github.ref == 'refs/heads/diagnostics/android-debug-build-v0.1'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -41,8 +41,18 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: bash scripts/prepare-engine.sh ./engine
-      - name: Install Android SDK packages
-        run: sdkmanager 'platforms;android-37' 'ndk;27.3.13750724' 'platform-tools'
+      - name: Validate preinstalled Android SDK and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          test -d "$sdk/platform-tools"
+          test -d "$sdk/ndk/27.3.13750724"
+          if ! test -s "$sdk/platforms/android-37.0/android.jar" && ! test -s "$sdk/platforms/android-37/android.jar"; then
+            echo "Android SDK 37 is not installed." >&2
+            exit 1
+          fi
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
       - name: Build preview APK
         working-directory: engine
         run: ./gradlew --no-daemon :app_pojavlauncher:assembleDebug
