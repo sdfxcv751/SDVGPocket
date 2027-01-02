@@ -2,7 +2,7 @@
 
 **Status: research only. No iPhone/iPad build of SDVGPocket, no game launch, no IPA.** This does not describe the Android build. Do not call this folder, its checks, or an iOS UI shell a playable iOS launcher.
 
-The unsigned, compile-only experiment runs separately in [GitHub Actions](https://github.com/sdfxcv751/SDVGPocket/actions/runs/53221657952). Inspect the run before claiming any result. It intentionally exports no binaries.
+The [compile-only GitHub Actions run](https://github.com/sdfxcv751/SDVGPocket/actions/runs/53226054025/job/164827819431) passed on the standard Intel macOS runner. It built the pinned OpenJDK Mobile commit `c13417aa36f8f44755d0984b58aa735d0b41f233` with Xcode 26.3 / iPhoneOS SDK 26.2, target configuration `ios-aarch64-zero-release`. Apple's `lipo` verified ARM64 and `otool` found 840 iPhoneOS object platform markers in the resulting static `libjvm.a` (observed SHA-256 `da9990bce43a7531837fc67aa0d537989fbe6a5c951bcf584a3e425638daefa9`). The output was not uploaded or released. This proves cross-compilation, not app linkage, execution, signing, install, or Minecraft.
 
 ## What is actually possible to test
 
@@ -28,4 +28,4 @@ The unsigned, compile-only experiment runs separately in [GitHub Actions](https:
 
 ## What was verified here
 
-On Linux x86_64, an offline **OpenJDK 21 HotSpot interpreted-mode** runner executes an original fixture with arguments, type checks, a known output and no network/file access beyond reading its own source. A wrong argument is rejected. The standalone cloud research archive includes that optional host fixture; it is not part of this branch. This verifies an input/output test fixture only, not OpenJDK Mobile Zero, Apple signing, iOS rendering, nor game execution. No Xcode or registered test devices were available.
+On Linux x86_64, an offline **OpenJDK 21 HotSpot interpreted-mode** runner executes an original fixture with arguments, type checks, a known output and no network/file access beyond reading its own source. A wrong argument is rejected. The standalone cloud research archive includes that optional host fixture; it is not part of this branch. This verifies an input/output test fixture only, not OpenJDK Mobile Zero, Apple signing, iOS rendering, nor game execution. No Xcode or registered test devices were available for the Linux fixture. The separate hosted Xcode compile evidence is reported above; it did not use registered test devices.
