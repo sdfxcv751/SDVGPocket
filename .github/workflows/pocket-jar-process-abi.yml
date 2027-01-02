@@ -1,7 +1,7 @@
-name: Pocket Java JAR Activity bundled zlib (no release)
+name: Pocket offline Execute JAR with HotSpot interpreter (no release)
 on:
   push:
-    branches: ['diagnostics/pocket-jar-bundled-zlib']
+    branches: ['diagnostics/pocket-jar-hotspot-xint']
 permissions:
   contents: read
 jobs:
