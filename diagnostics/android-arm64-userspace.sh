@@ -42,11 +42,28 @@ set -euo pipefail
 w="$1"
 r="$w/root"
 mount --make-rprivate /
-if ! mount -t ext4 -o ro,loop,nosuid,nodev "$w/system.img" "$w/mount"; then
-  debugfs -R 'ls -l /' "$w/system.img" 2>&1 | head -40
-  dmesg | tail -25
-  exit 1
+img="$w/system.img"
+if table="$(sfdisk --json "$img" 2>/dev/null)"; then
+  mapfile -t parts < <(printf '%s' "$table" | python3 -c '
+import json,sys
+t=json.load(sys.stdin)["partitiontable"]
+units=t.get("sectorsize",512)
+for p in sorted(t["partitions"], key=lambda p: p.get("name") != "system"):
+    print(p["start"]*units, p["size"]*units, p.get("name","").replace(" ", "_"))
+')
+else
+  parts=("0 $(stat -c '%s' "$img") unpartitioned")
 fi
+found=0
+for part in "${parts[@]}"; do
+  read -r offset bytes name <<<"$part"
+  printf 'Checking AOSP %s (offset %s, bytes %s)\n' "$name" "$offset" "$bytes"
+  if mount -o "ro,loop,nosuid,nodev,offset=$offset,sizelimit=$bytes" "$img" "$w/mount"; then
+    if [[ -f "$w/mount/system/bin/linker64" || -f "$w/mount/bin/linker64" ]]; then found=1; break; fi
+    umount "$w/mount"
+  fi
+done
+if [[ "$found" != 1 ]]; then echo "No system filesystem found in AOSP archive." >&2; exit 1; fi
 if [[ -f "$w/mount/system/bin/linker64" ]]; then
   mkdir -p "$r/system"
   mount --bind "$w/mount/system" "$r/system"
