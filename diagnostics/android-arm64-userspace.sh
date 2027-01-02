@@ -80,7 +80,10 @@ for dev in /dev/null /dev/zero /dev/random /dev/urandom; do
   mount --bind "$dev" "$r$dev"
 done
 test -f "$r/system/lib64/libc.so"
+export LD_LIBRARY_PATH=/runtime/lib:/runtime/lib/jli:/runtime/lib/server:/system/lib64
+export JAVA_HOME=/runtime
+export HOME=/data/local/tmp
 chroot --userspec=65534:65534 "$r" /runtime/bin/java -version
 chroot --userspec=65534:65534 "$r" /runtime/bin/java \
-  -Xms24m -Xmx96m -XX:+UseSerialGC -cp /test ArmRuntimeSmoke
+  -Xms24m -Xmx96m -XX:+UseSerialGC -Djava.io.tmpdir=/data/local/tmp -cp /test ArmRuntimeSmoke
 NAMESPACE
