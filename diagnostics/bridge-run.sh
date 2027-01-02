@@ -43,12 +43,23 @@ image.sysdir.1=$sdk_image/
 tag.id=google_apis
 tag.display=Google APIs
 AVDCONFIG
+echo "Preparing checksum-pinned Android Emulator (Linux x64)"
+curl --fail --location --silent --show-error --retry 2 --max-time 180 --proto '=https' \
+ "https://dl.google.com/android/repository/emulator-linux_x64-17302827.zip" -o "$work/emulator.zip"
+printf '%s  %s\n' '353722f5ea175d007df3dab42df06b362f51bead' "$work/emulator.zip" | sha1sum -c
+unzip -q "$work/emulator.zip" -d "$work/emulator-bin"
+rm "$work/emulator.zip"
+emulator="$work/emulator-bin/emulator/emulator"
+test -x "$emulator"
+"$emulator" -version | head -8
 echo "Booting Android API $api with KVM and SwiftShader"
 log="$work/avd.log"
 emu=
 trap 'if [[ "$?" != 0 ]]; then tail -80 "$log" 2>/dev/null || true; timeout 5 adb logcat -d -s AndroidRuntime:E 2>/dev/null | tail -80 || true; fi; if [[ -n "$emu" ]]; then kill "$emu" 2>/dev/null || true; fi' EXIT
-emulator @pocket_bridge -sysdir "$sdk_image" -accel on -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072 > "$log" 2>&1 &
+"$emulator" @pocket_bridge -sysdir "$sdk_image" -accel on -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072 > "$log" 2>&1 &
 emu=$!
+sleep 2
+kill -0 "$emu"
 timeout --kill-after=10 175 adb wait-for-device
 ready=0
 for unused in $(seq 1 90); do
