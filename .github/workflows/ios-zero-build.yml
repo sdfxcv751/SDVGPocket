@@ -1,0 +1,96 @@
+name: iPhoneOS Zero cross-build (research)
+
+on:
+  push:
+    branches: ['research/ios-zero-build']
+    paths: ['.github/workflows/ios-zero-build.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdvg-pocket-ios-zero-research
+  cancel-in-progress: true
+
+jobs:
+  zero:
+    if: github.repository == 'sdfxcv751/SDVGPocket' && github.event.repository.private == false
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      OPENJDK_REF: c13417aa36f8f44755d0984b58aa735d0b41f233
+    steps:
+      - name: Verify the ARM64 host, Xcode and iPhoneOS SDK
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos --show-sdk-path
+          sw_vers
+          for n in 24 25 26 27; do /usr/libexec/java_home -v "$n" 2>/dev/null || true; done
+          command -v autoconf || HOMEBREW_NO_AUTO_UPDATE=1 brew install autoconf
+      - name: Fetch and verify the exact upstream source revision
+        run: |
+          set -euo pipefail
+          git init "$RUNNER_TEMP/openjdk-mobile"
+          git -C "$RUNNER_TEMP/openjdk-mobile" fetch --no-tags --depth=1 https://github.com/openjdk/mobile.git "$OPENJDK_REF"
+          git -C "$RUNNER_TEMP/openjdk-mobile" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/openjdk-mobile" rev-parse HEAD)" = "$OPENJDK_REF"
+          grep -E '^DEFAULT_(VERSION_FEATURE|ACCEPTABLE_BOOT_VERSIONS)=' "$RUNNER_TEMP/openjdk-mobile/make/conf/version-numbers" || true
+      - name: Download documented upstream iOS build-support inputs
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --connect-timeout 12 --max-time 60 \
+            -o "$RUNNER_TEMP/openjdk-support.zip" https://download2.gluonhq.com/mobile/mobile-support-20250106.zip
+          shasum -a 256 "$RUNNER_TEMP/openjdk-support.zip"
+          # Read inputs from a scratch extraction. No binaries from this input or output are released.
+          python3 - <<'PY'
+          import os, stat, zipfile
+          from pathlib import Path, PurePosixPath
+          root = Path(os.environ["RUNNER_TEMP"])
+          with zipfile.ZipFile(root / "openjdk-support.zip") as z:
+              for item in z.infolist():
+                  path = PurePosixPath(item.filename)
+                  mode = item.external_attr >> 16
+                  if path.is_absolute() or ".." in path.parts or stat.S_ISLNK(mode):
+                      raise ValueError(f"Unsafe support archive entry: {item.filename}")
+              z.extractall(root / "mobile-support")
+          PY
+      - name: Configure OpenJDK Mobile for the Zero interpreter
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/openjdk-mobile"
+          support="$RUNNER_TEMP/mobile-support"
+          ffi="$(find "$support" -type d -name libffi -print -quit)"
+          cups="$(find "$support" -type d -name cups-2.3.6 -print -quit)"
+          test -d "$ffi/include" && test -d "$ffi/libs" && test -d "$cups"
+          values="$(sed -n 's/^DEFAULT_ACCEPTABLE_BOOT_VERSIONS=//p' make/conf/version-numbers | tr -d '\"')"
+          test -n "$values"
+          boot=''
+          for v in $values; do
+            candidate="$(/usr/libexec/java_home -v "$v" 2>/dev/null || true)"
+            if test -x "$candidate/bin/javac"; then boot="$candidate"; break; fi
+          done
+          if test -z "$boot"; then echo "::error::No installed boot JDK among: $values"; exit 1; fi
+          "$boot/bin/java" -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          bash configure --openjdk-target=aarch64-macos-ios --with-jvm-variants=zero \
+            --with-boot-jdk="$boot" --with-sysroot="$sdk" \
+            --with-libffi-include="$ffi/include" --with-libffi-lib="$ffi/libs" \
+            --with-cups-include="$cups" --disable-warnings-as-errors
+      - name: Build and verify static libjvm
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/openjdk-mobile"
+          make CONF=ios-aarch64-zero-release JOBS=3 static-libs-image
+          lib=build/ios-aarch64-zero-release/images/static-libs/lib/zero/libjvm.a
+          test -s "$lib"
+          xcrun lipo -verify_arch arm64 "$lib"
+          file "$lib"
+          shasum -a 256 "$lib"
+          printf '%s\n' 'ARM64 static library only; no iOS app, signing, install, or game tested.'
