@@ -5,6 +5,8 @@ sdk="${ANDROID_HOME:?SDK}"
 export PATH="$sdk/platform-tools:$sdk/emulator:$sdk/cmdline-tools/latest/bin:$PATH"
 test -e /dev/kvm
 sudo chmod a+rw /dev/kvm
+sudo apt-get -qq update
+sudo apt-get install -y --no-install-recommends libpulse0 libgl1 libx11-6 libxkbcommon0 libxcb-xinerama0 libxcb-cursor0 libdbus-1-3 libnss3 libxcomposite1 libxdamage1 libxi6 libxrandr2 libxtst6
 case "${POCKET_ANDROID_API:-35}" in
   35) api=35; archive=x86_64-35_r09.zip; digest=0103e6dab21290c4b9d16550a3ce99476f884eef ;;
   30) api=30; archive=x86_64-30_r16.zip; digest=6ae21030eaadc041078444d3798e4b399f3e787d ;;
@@ -51,7 +53,7 @@ unzip -q "$work/emulator.zip" -d "$work/emulator-bin"
 rm "$work/emulator.zip"
 emulator="$work/emulator-bin/emulator/emulator"
 test -x "$emulator"
-"$emulator" -version | head -8
+"$emulator" -version | sed -n '1,8p'
 echo "Booting Android API $api with KVM and SwiftShader"
 log="$work/avd.log"
 emu=
