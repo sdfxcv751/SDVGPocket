@@ -23,10 +23,10 @@ jobs:
           set -eu
           test "$(uname -m)" = aarch64
           sudo apt-get -qq update
-          sudo apt-get install -y --no-install-recommends android-sdk-libsparse-utils qemu-utils qemu-user-static binfmt-support
-          sudo update-binfmts --enable qemu-x86_64
+          sudo apt-get install -y --no-install-recommends android-sdk-libsparse-utils qemu-utils qemu-user-binfmt-hwe
+          sudo systemctl restart systemd-binfmt
           grep -q '^enabled' /proc/sys/fs/binfmt_misc/qemu-x86_64
-          command -v qemu-x86_64-static && qemu-x86_64-static --version | sed -n '1p' || true
+          command -v qemu-x86_64 && qemu-x86_64 --version | sed -n '1p' || true
       - name: Build exact Android JRE from source using x86 toolchain emulation only
         run: |
           set -euo pipefail
