@@ -37,11 +37,11 @@ public final class BridgeJvmSmoke extends Instrumentation {
             try (InputStream input = c.getAssets().open("sdvg-smoke/test.jar")) {
                 copy(input, jar);
             }
-            File runtime = MultiRTUtils.getRuntimeHome("SDVGArm64Test");
-            if (!new File(runtime, "release").isFile()) {
+            if (MultiRTUtils.forceReread("SDVGArm64Test").versionString == null) {
                 try (InputStream input = c.getAssets().open("sdvg-smoke/runtime21.tar.xz")) {
                     MultiRTUtils.installRuntimeNamed(c.getApplicationInfo().nativeLibraryDir,
                             input, "SDVGArm64Test");
+                    MultiRTUtils.postPrepare("SDVGArm64Test");
                 }
             }
             net.kdt.pojavlaunch.multirt.Runtime rt = MultiRTUtils.forceReread("SDVGArm64Test");

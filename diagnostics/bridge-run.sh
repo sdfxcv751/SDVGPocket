@@ -83,7 +83,7 @@ adb shell settings put system screen_off_timeout 600000
 adb shell settings put global device_provisioned 1
 adb shell settings put secure user_setup_complete 1
 pkg=net.sdvg.pocket.debug
-adb install --no-incremental --abi arm64-v8a "$apk"
+adb install --no-incremental --abi arm64-v8a -g "$apk"
 info=$(adb shell dumpsys package "$pkg")
 grep -q 'primaryCpuAbi=arm64-v8a' <<< "$info"
 new_activity="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" | tr -d '\r' | tail -1)"
