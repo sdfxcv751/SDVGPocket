@@ -1,0 +1,20 @@
+name: Pocket launch metadata
+on:
+  push:
+    branches: [features/pocket-launch-metadata]
+    paths:
+      - scripts/check-launch-metadata.py
+      - tests/test_launch_metadata.py
+      - .github/workflows/pocket-launch-metadata.yml
+permissions:
+  contents: read
+jobs:
+  verify-metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -p test_launch_metadata.py -v
+      - run: python3 scripts/check-launch-metadata.py 1.21.1
