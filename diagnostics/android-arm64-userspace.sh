@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Workflow-only experiment. Android SDK image and historical upstream JRE
+# are pinned, used privately in the ephemeral runner, and never uploaded.
+set -euo pipefail
+test "$(uname -m)" = aarch64
+work=${1:?pass an empty temporary working directory}
+mkdir -m 755 "${work}"
+work="$(realpath "$work")"
+chmod o+x "$(dirname "$work")"
+mkdir -p "$work/root"/{apex,data/local/tmp,dev,proc,sys,runtime,test} "$work/mount"
+img_url=https://dl.google.com/android/repository/sys-img/android/arm64-v8a-28_r02.zip
+jre_url=https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre21/jre21-android-arm64.tar.xz
+fetch() { curl --fail --location --silent --show-error --retry 2 --max-time 300 --proto '=https' "$1" -o "$2"; }
+img="$work/sdk-image.zip"
+jre="$work/jre.tar.xz"
+fetch "$img_url" "$img"
+fetch "$jre_url" "$jre"
+# Google SDK repository catalog uses SHA-1 for this historical image.
+echo "e209114dd0dfc2f4e0d328f5fd7367fec39ee1bd  $img" | sha1sum -c
+echo "8d41ec401ee59f7722df60ed991f81ad146e130452804bfdd8a05d3436f7bbfe  $jre" | sha256sum -c
+unzip -p "$img" arm64-v8a/system.img > "$work/sparse.img"
+rm "$img"
+if [ "$(od -An -N4 -tx4 "$work/sparse.img" | tr -d '[:space:]')" = ed26ff3a ]; then
+  simg2img "$work/sparse.img" "$work/system.img"
+  rm "$work/sparse.img"
+else
+  mv "$work/sparse.img" "$work/system.img"
+fi
+tar -xJ -f "$jre" --no-same-owner -C "$work/root/runtime"
+grep -E '^(JAVA_VERSION|OS_ARCH|SOURCE)=' "$work/root/runtime/release"
+javac --release 21 -d "$work/root/test" diagnostics/ArmRuntimeSmoke.java
+chmod 1777 "$work/root/data/local/tmp"
+# Mount and execute only in a local, disposable namespace without external networking.
+sudo env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin timeout 180 \
+ unshare --mount --pid --fork --net -- bash -s -- "$work" <<'NAMESPACE'
+set -euo pipefail
+w="$1"
+r="$w/root"
+mount --make-rprivate /
+mount -o ro,loop,nosuid,nodev "$w/system.img" "$w/mount"
+if [[ -f "$w/mount/system/bin/linker64" ]]; then
+  mkdir -p "$r/system"
+  mount --bind "$w/mount/system" "$r/system"
+elif [[ -f "$w/mount/bin/linker64" ]]; then
+  mkdir -p "$r/system"
+  mount --bind "$w/mount" "$r/system"
+else
+  echo 'No Android linker64 in SDK image' >&2
+  exit 1
+fi
+mount -t proc -o nosuid,nodev,noexec proc "$r/proc"
+for dev in /dev/null /dev/zero /dev/random /dev/urandom; do
+  : > "$r$dev"
+  mount --bind "$dev" "$r$dev"
+done
+test -f "$r/system/lib64/libc.so"
+chroot --userspec=65534:65534 "$r" /system/bin/linker64 /runtime/bin/java -version
+chroot --userspec=65534:65534 "$r" /system/bin/linker64 /runtime/bin/java \
+  -Xms24m -Xmx96m -XX:+UseSerialGC -cp /test ArmRuntimeSmoke
+NAMESPACE
