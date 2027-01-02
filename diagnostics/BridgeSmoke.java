@@ -18,7 +18,7 @@ public final class BridgeSmoke extends Instrumentation {
         Bundle result = new Bundle();
         try {
             Context context = getTargetContext();
-            var dir = new File(context.getFilesDir(), "mg-smoke");
+            File dir = new File(context.getFilesDir(), "mg-smoke");
             if (!dir.mkdirs() && !dir.isDirectory()) throw new IllegalStateException("mkdir failed");
             System.loadLibrary("pocket_native_smoke");
             String outcome = loadRenderer(dir.getAbsolutePath());
@@ -26,7 +26,7 @@ public final class BridgeSmoke extends Instrumentation {
                 throw new IllegalStateException(outcome);
             // Packaging scope only: these are Java SE classfiles, not ART/dex modules.
             boolean classesPresent = false;
-            try (var jar = new ZipInputStream(context.getAssets().open(
+            try (ZipInputStream jar = new ZipInputStream(context.getAssets().open(
                   "components/lwjgl3/3.3.3/lwjgl-3.3.3-merged-modules.jar"))) {
                 java.util.zip.ZipEntry entry;
                 while ((entry = jar.getNextEntry()) != null) {
