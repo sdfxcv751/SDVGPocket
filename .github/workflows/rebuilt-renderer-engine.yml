@@ -1,0 +1,48 @@
+name: Pocket engine with source-built renderer (no release)
+on:
+  push:
+    branches: [diagnostics/pocket-rebuilt-renderer]
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.repository_id == '1520617962' && github.ref == 'refs/heads/diagnostics/pocket-rebuilt-renderer'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Rebuild and compare the renderer from exact LGPL source
+        run: bash diagnostics/mobileglues-rebuild.sh "$RUNNER_TEMP/pocket-mobileglues" "$ANDROID_HOME"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare gated engine and replace the vendored renderer
+        run: |
+          set -euo pipefail
+          bash scripts/prepare-engine.sh ./engine
+          python3 diagnostics/prepare_modern_mobileglues.py ./engine
+          ref="$RUNNER_TEMP/pocket-mobileglues"
+          cmp "$ref/rebuilt-1.so" "$ref/rebuilt-2.so"
+          aar="$ref/prebuilt/renderers/MobileGlues/build/outputs/aar/MobileGlues-release.aar"
+          cp "$aar" engine/app_pojavlauncher/libs/MobileGlues-release.aar
+          python3 diagnostics/trim-lwjgl-assets.py engine/app_pojavlauncher/libs
+      - name: Compile signed ARM64 engine debug APK and verify exact renderer ELF
+        run: |
+          set -euo pipefail
+          (cd engine && ./gradlew --no-daemon :app_pojavlauncher:assembleDebug)
+          apk=engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk
+          python3 diagnostics/verify_modern_apk.py "$apk"
+          python3 diagnostics/trim-lwjgl-assets.py "$apk"
+          unzip -p "$apk" lib/arm64-v8a/libmobileglues.so > "$RUNNER_TEMP/engine-arm64-mobileglues.so"
+          cmp "$RUNNER_TEMP/engine-arm64-mobileglues.so" "$RUNNER_TEMP/pocket-mobileglues/rebuilt-1.so"
+          sha256sum "$RUNNER_TEMP/engine-arm64-mobileglues.so"
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          "$signer" verify "$apk"
+          echo SOURCE_BUILT_RENDERER_EXACTLY_PACKAGED
