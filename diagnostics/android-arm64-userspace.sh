@@ -31,7 +31,7 @@ else
   mv "$work/sparse.img" "$work/system.img"
 fi
 file "$work/system.img"
-if qemu-img info --output=json "$work/system.img" | grep -Eq '"format": *"qcow2"'; then
+if command -v qemu-img >/dev/null && qemu-img info --output=json "$work/system.img" | grep -Eq '"format": *"qcow2"'; then
   qemu-img convert -f qcow2 -O raw "$work/system.img" "$work/system.raw"
   mv "$work/system.raw" "$work/system.img"
 fi
