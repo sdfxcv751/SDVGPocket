@@ -100,3 +100,7 @@ if [[ "${POCKET_JAVA_GUI:-0}" == 1 ]]; then
   grep -q '^POCKET_GUI_JVM_OK arch=aarch64 java=21\.' "$RUNNER_TEMP/pocket-jvm-gui.log"
   grep -q '^INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/pocket-jvm-gui.log"
 fi
+
+if [[ "${POCKET_FRAME_TEST:-0}" == 1 ]]; then
+  grep -q '^MG_FRAME_RGBA_OK ' "$RUNNER_TEMP/pocket-native.log"
+fi

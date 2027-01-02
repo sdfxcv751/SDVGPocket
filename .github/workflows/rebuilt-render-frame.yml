@@ -1,0 +1,42 @@
+name: Pocket source-built MobileGlues frame readback (no release)
+on:
+  push:
+    branches: [diagnostics/pocket-render-frame]
+permissions:
+  contents: read
+jobs:
+  readback:
+    if: github.repository_id == '1520617962' && github.ref == 'refs/heads/diagnostics/pocket-render-frame'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bash diagnostics/mobileglues-rebuild.sh "$RUNNER_TEMP/pocket-mobileglues" "$ANDROID_HOME"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build offline ARM64 app with exact source-rebuilt renderer
+        run: |
+          set -euo pipefail
+          bash scripts/prepare-engine.sh ./engine
+          python3 diagnostics/prepare_modern_mobileglues.py ./engine
+          ref="$RUNNER_TEMP/pocket-mobileglues"
+          cmp "$ref/rebuilt-1.so" "$ref/rebuilt-2.so"
+          cp "$ref/prebuilt/renderers/MobileGlues/build/outputs/aar/MobileGlues-release.aar" engine/app_pojavlauncher/libs/MobileGlues-release.aar
+          POCKET_FRAME_TEST=1 bash diagnostics/bridge-prepare.sh ./engine "$ANDROID_HOME"
+          (cd engine && ./gradlew --no-daemon :app_pojavlauncher:assembleDebug)
+          apk=engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk
+          python3 diagnostics/verify_modern_apk.py "$apk"
+          unzip -p "$apk" lib/arm64-v8a/libmobileglues.so > "$RUNNER_TEMP/actual-mobileglues.so"
+          cmp "$RUNNER_TEMP/actual-mobileglues.so" "$ref/rebuilt-1.so"
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          "$signer" verify "$apk"
+      - name: Draw and read back pixels through MobileGlues on Android
+        run: POCKET_FRAME_TEST=1 bash diagnostics/bridge-run.sh engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk

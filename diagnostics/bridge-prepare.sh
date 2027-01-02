@@ -11,8 +11,10 @@ grep -Eq 'applicationId[[:space:]]+"net[.]sdvg[.]pocket"' "$app/build.gradle"
 grep -q "applicationIdSuffix '.debug'" "$app/build.gradle"
 mkdir -p "$src/jniLibs/arm64-v8a" "$src/java/net/kdt/pojavlaunch/pockettest"
 cp diagnostics/BridgeSmoke.java "$src/java/net/kdt/pojavlaunch/pockettest/"
+test_source=diagnostics/bridge-load.c
+if [[ "${POCKET_FRAME_TEST:-0}" == 1 ]]; then test_source=diagnostics/render-frame.c; fi
 "$ndk/aarch64-linux-android26-clang" -shared -fPIC -O2 -Wall -Wextra -Werror \
-  diagnostics/bridge-load.c -ldl -o "$src/jniLibs/arm64-v8a/libpocket_native_smoke.so"
+  "$test_source" -ldl -o "$src/jniLibs/arm64-v8a/libpocket_native_smoke.so"
 cat > "$src/AndroidManifest.xml" <<'MANIFEST'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           xmlns:tools="http://schemas.android.com/tools">
