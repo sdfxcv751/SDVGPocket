@@ -1,22 +1,22 @@
-name: iPhoneOS Zero cross-build (research)
+name: iPhoneOS Zero native link probe (research)
 
 on:
   push:
-    branches: ['research/ios-zero-build']
+    branches: ['research/ios-zero-link']
     paths: ['.github/workflows/ios-zero-build.yml']
 
 permissions:
   contents: read
 
 concurrency:
-  group: sdvg-pocket-ios-zero-research
+  group: sdvg-pocket-ios-zero-link-research
   cancel-in-progress: true
 
 jobs:
   zero:
     if: github.repository == 'sdfxcv751/SDVGPocket' && github.event.repository.private == false
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 34
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       OPENJDK_REF: c13417aa36f8f44755d0984b58aa735d0b41f233
@@ -128,3 +128,136 @@ jobs:
           file "$lib"
           shasum -a 256 "$lib"
           printf '%s\n' 'ARM64 static library only; no iOS app, signing, install, or game tested.'
+
+      - name: Link an unsigned UIKit smoke harness and bundle the original Java fixture
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/openjdk-mobile"
+          build="$PWD/build/ios-aarch64-zero-release"
+          static="$build/images/static-libs/lib"
+          ffi="$(find "$RUNNER_TEMP/mobile-support" -name libffi.a -type f -print -quit)"
+          app="$RUNNER_TEMP/PocketZeroLinkProbe.app"
+          mkdir -p "$app/fixtures" "$app/lib"
+          test -f "$ffi"
+          xcrun lipo "$ffi" -verify_arch arm64
+          cat >"$RUNNER_TEMP/PocketRuntimeSmoke.java" <<'JAVA'
+          import java.nio.charset.StandardCharsets;
+          public final class PocketRuntimeSmoke {
+              public static int check() {
+                  int score = 0;
+                  for (byte b : "SDVGPocket".getBytes(StandardCharsets.UTF_8)) {
+                      score += Byte.toUnsignedInt(b);
+                  }
+                  return score;
+              }
+          }
+          JAVA
+          "$JAVA_HOME/bin/javac" --release 17 -d "$app/fixtures" "$RUNNER_TEMP/PocketRuntimeSmoke.java"
+          "$JAVA_HOME/bin/javap" -classpath "$app/fixtures" PocketRuntimeSmoke | grep -F 'public static int check();'
+          # java.home for the static port: copy the exploded runtime into the app.
+          for f in lib conf modules; do
+            test -d "$build/jdk/$f"
+            ditto "$build/jdk/$f" "$app/lib/$f"
+          done
+          test -s "$app/lib/modules/java.base/java/lang/Object.class"
+          cat >"$RUNNER_TEMP/PocketZeroLinkProbe.m" <<'OBJC'
+          #import <UIKit/UIKit.h>
+          #include <jni.h>
+          #include <stdio.h>
+          #include <limits.h>
+
+          static NSString *RunOriginalJavaFixture(NSString *classpath) {
+              char cp[PATH_MAX + 32];
+              const char *path = classpath.fileSystemRepresentation;
+              if (!path) return @"Bundle classpath not found";
+              int needed = snprintf(cp, sizeof cp, "-Djava.class.path=%s", path);
+              if (needed < 0 || (size_t)needed >= sizeof cp) return @"Classpath too long";
+              JavaVMOption options[] = {{cp, NULL}, {"-Xint", NULL}, {"-Xrs", NULL}};
+              JavaVMInitArgs args = {JNI_VERSION_1_8, 3, options, JNI_FALSE};
+              JavaVM *vm = NULL;
+              JNIEnv *env = NULL;
+              jint rc = JNI_CreateJavaVM(&vm, (void **)&env, &args);
+              if (rc != JNI_OK || !vm || !env) return [NSString stringWithFormat:@"JVM start failed (%d)", rc];
+              jclass type = (*env)->FindClass(env, "PocketRuntimeSmoke");
+              jmethodID check = type ? (*env)->GetStaticMethodID(env, type, "check", "()I") : NULL;
+              jint score = check ? (*env)->CallStaticIntMethod(env, type, check) : -1;
+              if ((*env)->ExceptionCheck(env)) {
+                  (*env)->ExceptionDescribe(env);
+                  return @"Java fixture failed (exception)";
+              }
+              return score == 922 ? @"SDVG_POCKET_RUNTIME_SMOKE_OK:v1:922" :
+                 [NSString stringWithFormat:@"Java fixture mismatch (%d)", score];
+          }
+
+          @interface PocketProbeDelegate : UIResponder <UIApplicationDelegate>
+          @property(nonatomic, strong) UIWindow *window;
+          @end
+
+          @implementation PocketProbeDelegate
+          - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+              (void)application; (void)launchOptions;
+              self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+              UIViewController *vc = [[UIViewController alloc] init];
+              vc.view.backgroundColor = UIColor.systemBackgroundColor;
+              UILabel *label = [[UILabel alloc] init];
+              label.translatesAutoresizingMaskIntoConstraints = NO;
+              label.numberOfLines = 0;
+              label.textAlignment = NSTextAlignmentCenter;
+              label.text = @"iPhoneOS Zero research: starting the bundled Java fixture";
+              [vc.view addSubview:label];
+              [NSLayoutConstraint activateConstraints:@[
+                  [label.centerXAnchor constraintEqualToAnchor:vc.view.centerXAnchor],
+                  [label.centerYAnchor constraintEqualToAnchor:vc.view.centerYAnchor],
+                  [label.widthAnchor constraintLessThanOrEqualToAnchor:vc.view.widthAnchor multiplier:0.85]
+              ]];
+              self.window.rootViewController = vc;
+              [self.window makeKeyAndVisible];
+              NSString *classpath = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"fixtures"];
+              dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                  NSString *result = RunOriginalJavaFixture(classpath);
+                  dispatch_async(dispatch_get_main_queue(), ^{ label.text = result; });
+              });
+              return YES;
+          }
+          @end
+
+          int main(int argc, char **argv) {
+              @autoreleasepool {
+                  return UIApplicationMain(argc, argv, nil, NSStringFromClass(PocketProbeDelegate.class));
+              }
+          }
+          OBJC
+          python3 - "$app/Info.plist" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], "wb") as out:
+              plistlib.dump({"CFBundleExecutable": "PocketZeroLinkProbe",
+                             "CFBundleIdentifier": "org.example.sdvgpocket.zerolinkprobe",
+                             "CFBundleName": "PocketZeroLinkProbe",
+                             "CFBundlePackageType": "APPL",
+                             "CFBundleShortVersionString": "0.1",
+                             "CFBundleVersion": "1",
+                             "CFBundleSupportedPlatforms": ["iPhoneOS"],
+                             "MinimumOSVersion": "17.0",
+                             "UIDeviceFamily": [1, 2]}, out)
+          PY
+          force=("-Wl,-force_load,$static/zero/libjvm.a")
+          for n in java nio net zip jimage verify extnet fallbackLinker syslookup; do
+            archive="$(find "$static" -name "lib$n.a" -type f -print -quit)"
+            test -f "$archive"
+            force+=("-Wl,-force_load,$archive")
+          done
+          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang -target arm64-apple-ios17.0 -isysroot "$sdk" -fobjc-arc \
+            -I "$PWD/src/java.base/share/native/include" -I "$PWD/src/java.base/unix/native/include" \
+            "$RUNNER_TEMP/PocketZeroLinkProbe.m" "${force[@]}" "$ffi" \
+            -Wl,-export_dynamic -lz -lc++ -liconv -framework UIKit -framework Foundation \
+            -framework CoreFoundation -framework Security -framework SystemConfiguration \
+            -o "$app/PocketZeroLinkProbe"
+          test -s "$app/fixtures/PocketRuntimeSmoke.class"
+          plutil -lint "$app/Info.plist"
+          xcrun lipo "$app/PocketZeroLinkProbe" -verify_arch arm64
+          xcrun vtool -show-build "$app/PocketZeroLinkProbe" | tee "$RUNNER_TEMP/ios-link-platform.txt"
+          grep -Eq 'platform[[:space:]]+(IOS|2)$' "$RUNNER_TEMP/ios-link-platform.txt"
+          xcrun nm -U "$app/PocketZeroLinkProbe" | awk '/[[:space:]]_JNI_CreateJavaVM$/ { found=1 } END { exit !found }'
+          printf '%s\n' 'Unsigned link only. No signing, install, execution, IPA, or uploaded artifacts.'
