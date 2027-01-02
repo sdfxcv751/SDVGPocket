@@ -23,7 +23,7 @@ JNIEXPORT jint JNICALL Java_io_sdvg_pocket_jvmprobe_VmService_runVm(
     JavaVM *vm=NULL;
     JNIEnv *hot=NULL;
     JavaVMOption options[]={{homeArg,NULL},{jarArg,NULL},{"-Xms24m",NULL},{"-Xmx192m",NULL},{"-Djava.awt.headless=true",NULL}};
-    JavaVMInitArgs args={JNI_VERSION_1_8,5,options,JNI_FALSE};
+    JavaVMInitArgs args={JNI_VERSION_1_6,5,options,JNI_FALSE};
     if(create(&vm,(void**)&hot,&args)!=JNI_OK||!hot)return 5;
     jclass probe=(*hot)->FindClass(hot,"io/sdvg/fixture/OriginalProbe");
     if(!probe)return 6;
