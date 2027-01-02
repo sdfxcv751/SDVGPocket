@@ -5,6 +5,25 @@ on:
 permissions:
   contents: read
 jobs:
+  commons-preflight:
+    if: github.repository_id == '1520617962' && github.ref == 'refs/heads/preview/pocket-editions-provenance'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Resolve both variants against the pinned Apache inputs before packaging
+        run: |
+          set -euo pipefail
+          bash scripts/prepare-engine.sh ./engine
+          python3 diagnostics/prepare_modern_mobileglues.py ./engine
+          python3 diagnostics/traced-commons.py ./engine
+          (cd engine && ./gradlew --no-daemon :app_pojavlauncher:verifyPocketCommons)
   package:
     if: github.repository_id == '1520617962' && github.ref == 'refs/heads/preview/pocket-editions-provenance'
     runs-on: ubuntu-24.04

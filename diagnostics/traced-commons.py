@@ -78,19 +78,24 @@ tasks.register("verifyPocketCommons") {
         def modules = sdvgTracedCommons.keySet().collect { it.split(':')[1] } as Set
         ['pocketDebugRuntimeClasspath', 'pocketLiteDebugRuntimeClasspath'].each { config ->
             def actual = [:]
-            configurations.getByName(config).resolvedConfiguration.resolvedArtifacts.each { artifact ->
-                def identity = artifact.moduleVersion.id
-                if (identity.name in modules) {
-                    def coordinate = "${identity.group}:${identity.name}:${identity.version}".toString()
-                    assert !actual.containsKey(coordinate) : "Duplicate Commons artifact: ${coordinate}"
-                    def hash = java.security.MessageDigest.getInstance("SHA-256")
-                    artifact.file.withInputStream { stream ->
-                        byte[] buffer = new byte[16384]
-                        int n
-                        while ((n = stream.read(buffer)) != -1) { hash.update(buffer, 0, n) }
-                    }
-                    actual[coordinate] = hash.digest().encodeHex().toString()
+            // Filter before artifact selection; Android project dependencies expose many artifact types.
+            def view = configurations.getByName(config).incoming.artifactView { selection ->
+                selection.componentFilter { component ->
+                    component instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier &&
+                        component.module in modules
                 }
+            }
+            view.artifacts.artifacts.each { artifact ->
+                def identity = artifact.id.componentIdentifier
+                def coordinate = "${identity.group}:${identity.module}:${identity.version}".toString()
+                assert !actual.containsKey(coordinate) : "Duplicate Commons artifact: ${coordinate}"
+                def hash = java.security.MessageDigest.getInstance("SHA-256")
+                artifact.file.withInputStream { stream ->
+                    byte[] buffer = new byte[16384]
+                    int n
+                    while ((n = stream.read(buffer)) != -1) { hash.update(buffer, 0, n) }
+                }
+                actual[coordinate] = hash.digest().encodeHex().toString()
             }
             assert actual == sdvgTracedCommons : "Unexpected resolved Apache components in ${config}: ${actual}"
             actual.each { coordinate, sha -> println("Verified ${config} ${coordinate} sha256=${sha}") }
