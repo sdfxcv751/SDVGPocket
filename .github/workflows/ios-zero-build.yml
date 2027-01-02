@@ -39,7 +39,7 @@ jobs:
           sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
           printf 'int sdvg_ios_sdk_probe(void) { return 1; }\n' |
             xcrun --sdk iphoneos clang -target arm64-apple-ios17.0 -isysroot "$sdk" -x c -c - -o "$RUNNER_TEMP/iphoneos-sdk-probe.o"
-          xcrun lipo -verify_arch arm64 "$RUNNER_TEMP/iphoneos-sdk-probe.o"
+          xcrun lipo "$RUNNER_TEMP/iphoneos-sdk-probe.o" -verify_arch arm64
           xcrun vtool -show-build "$RUNNER_TEMP/iphoneos-sdk-probe.o"
           for n in 24 25 26 27; do /usr/libexec/java_home -F -v "$n" 2>/dev/null || true; done
           command -v autoconf || HOMEBREW_NO_AUTO_UPDATE=1 brew install autoconf
@@ -104,7 +104,7 @@ jobs:
           gmake CONF=ios-aarch64-zero-release JOBS=3 static-libs-image
           lib=build/ios-aarch64-zero-release/images/static-libs/lib/zero/libjvm.a
           test -s "$lib"
-          xcrun lipo -verify_arch arm64 "$lib"
+          xcrun lipo "$lib" -verify_arch arm64
           # lipo alone cannot distinguish macOS arm64 from iPhoneOS arm64.
           xcrun otool -l "$lib" | awk 'toupper($1)=="PLATFORM" && (toupper($2)=="IOS" || $2=="2") { n++ } END { print "iPhoneOS object platform markers:", n+0; exit (n==0) }'
           file "$lib"
