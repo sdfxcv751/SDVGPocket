@@ -1,0 +1,21 @@
+name: Pocket MobileGlues source mapping and rebuild
+on:
+  push:
+    branches: [diagnostics/pocket-arm64-runtime]
+    paths: ['.github/workflows/mobileglues-provenance.yml', 'diagnostics/mobileglues-rebuild.sh']
+permissions:
+  contents: read
+jobs:
+  rebuild-arm64:
+    if: github.repository_id == '1520617962' && github.ref == 'refs/heads/diagnostics/pocket-arm64-runtime'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bash diagnostics/mobileglues-rebuild.sh "$RUNNER_TEMP/pocket-mobileglues" "$ANDROID_HOME"
