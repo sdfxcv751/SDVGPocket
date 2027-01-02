@@ -75,8 +75,8 @@ bridge="$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')"
 printf 'Android ABIs: %s; native bridge: %s\n' "$abis" "$bridge"
 [[ ",$abis," == *",arm64-v8a,"* && -n "$bridge" && "$bridge" != 0 ]]
 if [[ "${POCKET_EMU_PROBE:-0}" == 1 ]]; then echo ANDROID_NATIVE_BRIDGE_READY; exit 0; fi
-adb shell svc wifi disable
-adb shell svc data disable
+adb shell svc wifi disable || true
+adb shell svc data disable || true
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell settings put system screen_off_timeout 600000
