@@ -4,6 +4,10 @@
 
 The [compile-only GitHub Actions run](https://github.com/sdfxcv751/SDVGPocket/actions/runs/53226054025/job/164827819431) passed on the standard Intel macOS runner. It built the pinned OpenJDK Mobile commit `c13417aa36f8f44755d0984b58aa735d0b41f233` with Xcode 26.3 / iPhoneOS SDK 26.2, target configuration `ios-aarch64-zero-release`. Apple's `lipo` verified ARM64 and `otool` found 840 iPhoneOS object platform markers in the resulting static `libjvm.a` (observed SHA-256 `da9990bce43a7531837fc67aa0d537989fbe6a5c951bcf584a3e425638daefa9`). The output was not uploaded or released. This proves cross-compilation, not app linkage, execution, signing, install, or Minecraft.
 
+## Unsigned native link attempt
+
+The [separate native link probe](https://github.com/sdfxcv751/SDVGPocket/actions/runs/53227695160/job/164833131885) rebuilt and verified the upstream ARM64 archive, compiled the original Java fixture, and staged the unsigned UIKit test bundle. Apple ld failed to resolve `_DefaultWXWriteMode`, `os::_jit_exec_enabled`, and `os::thread_wx_enable_write_impl()` from the official unpatched Zero objects. These missing Apple W^X definitions are consistent with the [independently documented iOS Zero fixes](https://github.com/NucleusFramework/openjdk-mobile), which were not imported. There were no linker exceptions, stubs, signing, runnable binary, installed test, game launch, or uploaded artifacts. Treat the above green run as archive-build evidence only.
+
 ## What is actually possible to test
 
 | Path | Decision |
