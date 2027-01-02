@@ -101,7 +101,7 @@ if [[ "${POCKET_JAVA_GUI:-0}" == 1 ]]; then
   timeout 35 adb shell am start -W -n "$pkg/net.kdt.pojavlaunch.pockettest.BridgeJvmSmoke"
   pass=0
   for attempt in $(seq 1 36); do
-    if timeout 8 adb shell run-as "$pkg" cat cache/sdvg-own-jvm-smoke.ok 2>/dev/null | grep -Eq '^POCKET_GUI_JVM_OK arch=aarch64 java=21\.'; then
+    if timeout 8 adb shell run-as "$pkg" cat cache/sdvg-own-jvm-smoke.ok 2>/dev/null | grep -Eq '^POCKET_GUI_JVM_OK arch=aarch64 java=21\.[^[:space:]]+ mode=interpreted$'; then
       timeout 8 adb shell run-as "$pkg" cat cache/sdvg-own-jvm-smoke.ok
       pass=1
       break
@@ -110,6 +110,8 @@ if [[ "${POCKET_JAVA_GUI:-0}" == 1 ]]; then
   done
   timeout 10 adb logcat -d -s PocketJvmSmoke:I PocketJavaAbi:I AndroidRuntime:E ActivityTaskManager:I | tail -140
   if [[ "$pass" != 1 ]]; then
+    echo "--- Original fixture HotSpot crash summary (app sandbox, if written) ---"
+    timeout 10 adb shell "run-as $pkg sh -c 'for f in /storage/emulated/0/Android/data/$pkg/files/.minecraft/hs_err_pid*.log; do if test -f \"\$f\"; then grep -E \"^#|^Native frames:|^V  |^J  |^j  |^C  \" \"\$f\" | head -70; fi; done'" || true
     echo "--- Android crash buffer ---"
     timeout 10 adb logcat -b crash -d | tail -140 || true
     echo "--- Application exit info ---"
