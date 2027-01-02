@@ -106,7 +106,15 @@ chroot --userspec=65534:65534 "$r" /runtime/bin/java \
   -Xms24m -Xmx96m -XX:+UseSerialGC -Djava.io.tmpdir=/data/local/tmp -cp /test ArmRuntimeSmoke
 if [[ "$2" = 1 ]]; then
   export MG_DIR_PATH=/data/local/tmp
-  chroot --userspec=65534:65534 "$r" /runtime/bin/java \
-    -Xms24m -Xmx96m -XX:+UseSerialGC -Djava.io.tmpdir=/data/local/tmp -cp /test ArmRendererSmoke
+  status=0
+  ulimit -c 0
+  for group in lwjgl mobileglues; do
+    if ! chroot --userspec=65534:65534 "$r" /runtime/bin/java \
+      -Xms24m -Xmx96m -XX:+UseSerialGC -Djava.io.tmpdir=/data/local/tmp -cp /test ArmRendererSmoke "$group"; then
+      printf 'ANDROID_ARM64_RENDERER_GROUP_FAILED %s\n' "$group" >&2
+      status=1
+    fi
+  done
+  exit "$status"
 fi
 NAMESPACE

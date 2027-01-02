@@ -6,7 +6,15 @@ public final class ArmRendererSmoke {
         if (!"aarch64".equals(System.getProperty("os.arch")) || Runtime.version().feature() != 21) {
             throw new IllegalStateException("Expected Android OpenJDK21 on ARM64");
         }
-        for (String lib : new String[] {"libmobileglues.so", "liblwjgl.so", "liblwjgl_opengl.so"}) {
+        if (args.length != 1) throw new IllegalArgumentException("Expected loader group");
+        String[] libs = switch (args[0]) {
+            case "lwjgl" -> new String[] {"liblwjgl.so", "liblwjgl_opengl.so"};
+            case "mobileglues" -> new String[] {"libmobileglues.so"};
+            default -> throw new IllegalArgumentException("Unknown loader group");
+        };
+        for (String lib : libs) {
+            System.out.println("ANDROID_ARM64_DLOPEN_TRY " + lib);
+            System.out.flush();
             String path = "/renderers/" + lib;
             System.load(path);
             String maps = Files.readString(Path.of("/proc/self/maps"));
@@ -15,6 +23,6 @@ public final class ArmRendererSmoke {
             }
             System.out.println("ANDROID_ARM64_DLOPEN_OK " + lib);
         }
-        System.out.println("ANDROID_ARM64_MATCHED_RENDERER_LIBRARIES_LOADED");
+        System.out.println("ANDROID_ARM64_RENDERER_GROUP_LOADED " + args[0]);
     }
 }
