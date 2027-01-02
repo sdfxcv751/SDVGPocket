@@ -2,7 +2,7 @@ name: Pocket source-built OpenJDK ARM64 Bionic execution
 on:
   push:
     branches: [diagnostics/pocket-arm64-runtime]
-    paths: ['.github/workflows/arm64-source-jdk-fixture.yml', 'diagnostics/source-jdk-container.Dockerfile']
+    paths: ['.github/workflows/arm64-source-jdk-fixture.yml', 'diagnostics/source-jdk-container.Dockerfile', 'diagnostics/android-arm64-userspace.sh']
 permissions:
   contents: read
 jobs:
