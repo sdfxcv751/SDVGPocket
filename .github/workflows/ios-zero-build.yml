@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --connect-timeout 12 --max-time 60 \
             -o "$RUNNER_TEMP/openjdk-support.zip" https://download2.gluonhq.com/mobile/mobile-support-20250106.zip
-          shasum -a 256 "$RUNNER_TEMP/openjdk-support.zip"
+          printf '%s  %s\n' 5793dd8700612fe0c5a1cbbfb280464167aea5944b3c01f32b340542976e9440 "$RUNNER_TEMP/openjdk-support.zip" | shasum -a 256 -c
           # Read inputs from a scratch extraction. No binaries from this input or output are released.
           python3 - <<'PY'
           import os, stat, zipfile
@@ -91,11 +91,19 @@ jobs:
           done
           if test -z "$boot"; then echo "::error::No installed boot JDK among: $values"; exit 1; fi
           "$boot/bin/java" -version
-          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          set +e
           bash configure MAKE="$(command -v gmake)" --openjdk-target=aarch64-macos-ios --with-jvm-variants=zero \
-            --with-boot-jdk="$boot" --with-sysroot="$sdk" \
+            --with-boot-jdk="$boot" --with-sdk-name=iphoneos \
             --with-libffi-include="$ffi/include" --with-libffi-lib="$ffi/libs" \
             --with-cups-include="$cups" --disable-warnings-as-errors
+          rc=$?
+          set -e
+          if test "$rc" -ne 0; then
+            echo "::group::Autoconf compiler/linker diagnostics"
+            find . -name config.log -type f -print -exec grep -E 'conftest\.|(^|[ :])error:|ld:|clang:' {} \; || true
+            echo "::endgroup::"
+            exit "$rc"
+          fi
       - name: Build and verify static libjvm
         timeout-minutes: 20
         run: |
