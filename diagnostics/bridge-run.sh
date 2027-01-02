@@ -74,6 +74,7 @@ abis="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
 bridge="$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')"
 printf 'Android ABIs: %s; native bridge: %s\n' "$abis" "$bridge"
 [[ ",$abis," == *",arm64-v8a,"* && -n "$bridge" && "$bridge" != 0 ]]
+if [[ "${POCKET_EMU_PROBE:-0}" == 1 ]]; then echo ANDROID_NATIVE_BRIDGE_READY; exit 0; fi
 adb shell svc wifi disable
 adb shell svc data disable
 adb shell input keyevent KEYCODE_WAKEUP

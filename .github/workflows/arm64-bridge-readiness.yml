@@ -1,0 +1,21 @@
+name: Pocket Android emulator readiness only
+on:
+  push:
+    branches: [diagnostics/pocket-arm64-runtime]
+    paths: ['.github/workflows/arm64-bridge-readiness.yml']
+permissions:
+  contents: read
+jobs:
+  readiness:
+    if: github.repository_id == '1520617962' && github.ref == 'refs/heads/diagnostics/pocket-arm64-runtime'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: POCKET_EMU_PROBE=1 POCKET_ANDROID_API="${{ matrix.api }}" bash diagnostics/bridge-run.sh /dev/null
