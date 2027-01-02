@@ -12,7 +12,7 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$out"
 javac --release 21 -d "$work" diagnostics/BridgeJar.java
 jar --create --file "$out/test.jar" --main-class BridgeJar -C "$work" BridgeJar.class
-curl --fail --location --silent --show-error --protocol-default https --proto '=https' --retry 2 --max-time 120 \
+curl --fail --location --silent --show-error --proto '=https' --retry 2 --max-time 120 \
  https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre21/jre21-android-arm64.tar.xz \
  -o "$out/runtime21.tar.xz"
 printf '8d41ec401ee59f7722df60ed991f81ad146e130452804bfdd8a05d3436f7bbfe  %s\n' "$out/runtime21.tar.xz" | sha256sum -c
