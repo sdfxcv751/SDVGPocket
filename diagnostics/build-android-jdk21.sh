@@ -22,6 +22,17 @@ bash get_libs.sh
 bash build_libs.sh
 bash clone_jdk.sh
 test "$(git -C openjdk rev-parse HEAD)" = "$jdk_pin"
+if [[ "${POCKET_BUNDLED_ZLIB:-0}" == 1 ]]; then
+  python3 - <<'PY_BUNDLED_ZLIB'
+from pathlib import Path
+p = Path("build_jdk.sh")
+text = p.read_text()
+needle = "    --enable-option-checking=fatal " + chr(92)
+if text.count(needle) != 1 or "--with-zlib" in text:
+    raise SystemExit("Pinned build script option insertion guard failed")
+p.write_text(text.replace(needle, needle + "\n    --with-zlib=bundled " + chr(92), 1))
+PY_BUNDLED_ZLIB
+fi
 bash build_jdk.sh
 git -C openjdk diff --stat
 bash remove_jdk_debug_info.sh
@@ -30,4 +41,20 @@ grep -E '^(JAVA_VERSION|OS_ARCH|SOURCE)=' jreout/release
 readelf -h jreout/lib/server/libjvm.so | grep -q AArch64
 readelf -l jreout/bin/java | grep -q '/system/bin/linker64'
 test -n "$(find jreout/legal -type f -name LICENSE -print -quit)"
+if [[ "${POCKET_BUNDLED_ZLIB:-0}" == 1 ]]; then
+  for component in libjli libzip libinstrument; do
+    mapfile -t libs < <(find jreout/lib -type f -name "$component.so")
+    [[ "${#libs[@]}" == 1 ]] || { echo "Expected exactly one $component.so" >&2; exit 1; }
+    elf="${libs[0]}"
+    readelf -h "$elf" | grep -q AArch64
+    deps="$(LC_ALL=C readelf -d "$elf")"
+    printf 'DT_NEEDED %s\n' "$elf"
+    grep '(NEEDED)' <<< "$deps"
+    if grep -Eq '\(NEEDED\).*\[libz\.so([.][^]]*)?\]' <<< "$deps"; then
+      echo "Unexpected external libz dependency: $elf" >&2
+      exit 1
+    fi
+  done
+  echo 'ANDROID_AARCH64_JRE_BUNDLED_ZLIB_VERIFIED'
+fi
 printf 'ANDROID_AARCH64_JRE_SOURCE_BUILD_OK %s %s\n' "$build_pin" "$jdk_pin"
