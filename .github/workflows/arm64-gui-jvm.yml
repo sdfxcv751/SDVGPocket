@@ -1,0 +1,36 @@
+name: Pocket ARM64 Java GUI entry (no release)
+on:
+  push:
+    branches: [diagnostics/pocket-arm64-runtime]
+    paths: ['.github/workflows/arm64-gui-jvm.yml', 'diagnostics/bridge-jvm-*', 'diagnostics/BridgeJvmSmoke.java', 'diagnostics/BridgeJar.java']
+permissions:
+  contents: read
+jobs:
+  arm64-translated:
+    if: github.repository_id == '1520617962' && github.ref == 'refs/heads/diagnostics/pocket-arm64-runtime'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash scripts/prepare-engine.sh ./engine
+      - name: Prepare offline instrumentation in the disposable debug build
+        run: |
+          set -euo pipefail
+          python3 diagnostics/prepare_modern_mobileglues.py ./engine
+          bash diagnostics/bridge-jvm-prepare.sh ./engine "$ANDROID_HOME"
+      - name: Assemble and verify ARM64 debug APK
+        run: |
+          set -euo pipefail
+          (cd engine && ./gradlew --no-daemon :app_pojavlauncher:assembleDebug)
+          apk=engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$tools" verify "$apk"
+          python3 diagnostics/verify_modern_apk.py "$apk"
+      - name: Execute a harmless Java 21 JAR via the launcher Activity
+        run: POCKET_JAVA_GUI=1 bash diagnostics/bridge-run.sh engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk

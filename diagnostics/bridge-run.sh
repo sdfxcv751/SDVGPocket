@@ -43,3 +43,9 @@ timeout 90 adb shell am instrument -w -r "$pkg/net.kdt.pojavlaunch.pockettest.Br
 grep -qx 'AARCH64_MOBILEGLUES_LOADED' "$RUNNER_TEMP/pocket-native.log"
 grep -qx 'LWJGL_3_3_3_GLFW_CLASS_PRESENT' "$RUNNER_TEMP/pocket-native.log"
 grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/pocket-native.log"
+
+if [[ "${POCKET_JAVA_GUI:-0}" == 1 ]]; then
+  timeout 110 adb shell am instrument -w -r "$pkg/net.kdt.pojavlaunch.pockettest.BridgeJvmSmoke" | tee "$RUNNER_TEMP/pocket-jvm-gui.log"
+  grep -q '^POCKET_GUI_JVM_OK arch=aarch64 java=21\.' "$RUNNER_TEMP/pocket-jvm-gui.log"
+  grep -q '^INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/pocket-jvm-gui.log"
+fi
