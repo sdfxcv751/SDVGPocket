@@ -96,7 +96,16 @@ grep -qx 'LWJGL_3_3_3_GLFW_CLASS_PRESENT' "$RUNNER_TEMP/pocket-native.log"
 grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/pocket-native.log"
 
 if [[ "${POCKET_JAVA_GUI:-0}" == 1 ]]; then
-  timeout 110 adb shell am instrument -w -r "$pkg/net.kdt.pojavlaunch.pockettest.BridgeJvmSmoke" | tee "$RUNNER_TEMP/pocket-jvm-gui.log"
-  grep -q '^POCKET_GUI_JVM_OK arch=aarch64 java=21\.' "$RUNNER_TEMP/pocket-jvm-gui.log"
-  grep -q '^INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/pocket-jvm-gui.log"
+  timeout 35 adb shell am start -W -n "$pkg/net.kdt.pojavlaunch.pockettest.BridgeJvmSmoke"
+  pass=0
+  for attempt in $(seq 1 36); do
+    if timeout 8 adb shell run-as "$pkg" cat cache/sdvg-own-jvm-smoke.ok 2>/dev/null | grep -Eq '^POCKET_GUI_JVM_OK arch=aarch64 java=21\.'; then
+      timeout 8 adb shell run-as "$pkg" cat cache/sdvg-own-jvm-smoke.ok
+      pass=1
+      break
+    fi
+    sleep 2
+  done
+  timeout 10 adb logcat -d -s PocketJvmSmoke:I AndroidRuntime:E ActivityTaskManager:I | tail -110
+  test "$pass" = 1
 fi

@@ -5,7 +5,7 @@ sdk="${2:?SDK}"
 bash diagnostics/bridge-prepare.sh "$engine" "$sdk"
 src="$engine/app_pojavlauncher/src/debug"
 cp diagnostics/BridgeJvmSmoke.java "$src/java/net/kdt/pojavlaunch/pockettest/"
-sed -i '/<\/manifest>/i\    <instrumentation android:name="net.kdt.pojavlaunch.pockettest.BridgeJvmSmoke" android:targetPackage="net.sdvg.pocket.debug" />' "$src/AndroidManifest.xml"
+sed -i '/<\/manifest>/i\    <application><activity android:name="net.kdt.pojavlaunch.pockettest.BridgeJvmSmoke" android:exported="true" /></application>' "$src/AndroidManifest.xml"
 out="$src/assets/sdvg-smoke"
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
