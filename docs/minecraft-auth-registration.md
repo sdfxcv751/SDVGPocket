@@ -1,16 +1,13 @@
-# Как разблокировать официальный вход Minecraft Java
+# Официальный вход для SDVGlauncher: черновик заявки
 
-Новые сторонние лаунчеры не получают доступ к игровому API автоматически. Mojang рассматривает заявки и разрешает доступ отдельно. См. [статью Minecraft Help](https://help.minecraft.net/hc/en-us/articles/16254801392141-New-Java-Edition-Game-Service-API-Review-or-Application-Process) или её [испанскую версию](https://help.minecraft.net/hc/es-es/articles/16254801392141-New-Java-Edition-Game-Service-API-Review-or-Application-Process).
+Публичные версии пока являются превью. Для рабочего входа нужен собственный идентификатор приложения Microsoft и одобрение доступа к игровому API Minecraft. Заявка ещё не отправлена.
 
-1. Владелец проекта регистрирует своё приложение в Microsoft Entra. Для Pocket и настольной версии нужно согласовать точные разрешённые платформы, адреса возврата и приложения, под которыми фактически будут выпущены сборки. См. [регистрацию мобильного приложения](https://learn.microsoft.com/en-us/entra/identity-platform/scenario-mobile-app-registration) и [адреса возврата](https://learn.microsoft.com/en-us/entra/identity-platform/how-to-add-redirect-uri).
-2. В официальной форме Minecraft владелец проекта подаёт на рассмотрение собственный Application (client) ID. Простая регистрация в Microsoft не заменяет разрешение Mojang. Пароли, коды входа, секреты и токены не отправляются в GitHub, CI или чат.
-3. После одобрения собираем тестовую версию с разрешённым ID и проверяем её обычным аккаунтом, который владеет Java Edition. Отдельно проверяем аккаунт без игры, отмену входа и выход из аккаунта.
-4. Только после этого проверяем полный сценарий: вход, установка файлов из официального источника, открытие главного меню, создание мира, выход и повторный запуск. Не добавляем файлы Minecraft в архивы лаунчера.
+1. Сначала проверь, нет ли у проекта готовой регистрации или уже отправленной заявки. Если регистрации нет, открой [инструкцию Microsoft Entra](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app) и зарегистрируй приложение **SDVGlauncher**, которое поддерживает личные аккаунты Microsoft. Для настольного входа настрой адрес возврата под фактическую реализацию клиента.
+2. В разделе **Overview** найди два значения: **Application (client) ID** и **Directory (tenant) ID**. Подготовь email проекта, который можно сверить в Azure. Пароли, секреты, коды и токены не нужны.
+3. Открой [форму Mojang AppID Review](https://aka.ms/mce-reviewappid). В одной заявке укажи одну регистрацию, её имя, оба идентификатора, email и [публичный сайт проекта](https://sdfxcv751.github.io/SDVGlauncher-Preview/). Владелец проверяет требования и отправляет заявку. Форма указывает на еженедельные проверки, но не гарантирует срок ответа.
 
-## Черновик описания для заявки
+## Описание для формы
 
-> SDVGlauncher and SDVGPocket are independent launchers for players who already own Minecraft: Java Edition. The launchers will let players sign in through Microsoft, verify access to Java Edition, download unmodified game files from official sources, and run Minecraft locally. The launchers will not distribute Minecraft binaries or collect Microsoft passwords.
+> SDVGlauncher is an independent desktop launcher for people who already own Minecraft: Java Edition. We request access to verify a signed-in player's game entitlement and profile before enabling gameplay. The launcher will download the game's files from official sources rather than redistributing them. Public builds are currently interface previews.
 
-Ссылки на проекты: [Pocket](https://github.com/sdfxcv751/SDVGPocket) · [SDVGlauncher Preview](https://github.com/sdfxcv751/SDVGlauncher-Preview) · [сайт](https://sdfxcv751.github.io/SDVGlauncher-Preview/).
-
-Это черновик, не отправленная заявка. Перед подачей впиши актуальные публичные сборки, идентификаторы приложений и подтверждённое описание защиты токенов для каждой платформы.
+После одобрения отдельно проверь вход и владение игрой, отказ для аккаунта без игры, создание первого мира и повторный запуск. Одобрение не означает, что эти тесты уже прошли. Pocket проверяется отдельно: этот черновик относится к настольной регистрации и не решает сбой Android-движка.
