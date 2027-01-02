@@ -91,8 +91,18 @@ jobs:
           done
           if test -z "$boot"; then echo "::error::No installed boot JDK among: $values"; exit 1; fi
           "$boot/bin/java" -version
+          # Separate target compiler adapters from Intel host build tools.
+          tools="$RUNNER_TEMP/iphoneos-clang"
+          mkdir -p "$tools"
+          for name in clang clang++; do
+            printf '#!/bin/sh\nexec /usr/bin/xcrun --sdk iphoneos %s -target arm64-apple-ios17.0 "$@"\n' "$name" > "$tools/$name"
+            chmod +x "$tools/$name"
+          done
+          "$tools/clang" --version
           set +e
-          bash configure MAKE="$(command -v gmake)" --openjdk-target=aarch64-macos-ios --with-jvm-variants=zero \
+          bash configure MAKE="$(command -v gmake)" CC="$tools/clang" CXX="$tools/clang++" \
+            BUILD_CC="$(xcrun --sdk macosx --find clang)" BUILD_CXX="$(xcrun --sdk macosx --find clang++)" \
+            --openjdk-target=aarch64-macos-ios --with-jvm-variants=zero \
             --with-boot-jdk="$boot" --with-sdk-name=iphoneos \
             --with-libffi-include="$ffi/include" --with-libffi-lib="$ffi/libs" \
             --with-cups-include="$cups" --disable-warnings-as-errors
