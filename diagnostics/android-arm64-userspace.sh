@@ -6,7 +6,6 @@ test "$(uname -m)" = aarch64
 work=${1:?pass an empty temporary working directory}
 mkdir -m 755 "${work}"
 work="$(realpath "$work")"
-chmod o+x "$(dirname "$work")"
 mkdir -p "$work/root"/{apex,data/local/tmp,dev,proc,sys,runtime,test} "$work/mount"
 img_url=https://dl.google.com/android/repository/sys-img/android/arm64-v8a-28_r02.zip
 jre_url=https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre21/jre21-android-arm64.tar.xz
@@ -26,6 +25,12 @@ if [ "$(od -An -N4 -tx4 "$work/sparse.img" | tr -d '[:space:]')" = ed26ff3a ]; t
 else
   mv "$work/sparse.img" "$work/system.img"
 fi
+file "$work/system.img"
+if qemu-img info --output=json "$work/system.img" | grep -Eq '"format": *"qcow2"'; then
+  qemu-img convert -f qcow2 -O raw "$work/system.img" "$work/system.raw"
+  mv "$work/system.raw" "$work/system.img"
+fi
+file "$work/system.img"
 tar -xJ -f "$jre" --no-same-owner -C "$work/root/runtime"
 grep -E '^(JAVA_VERSION|OS_ARCH|SOURCE)=' "$work/root/runtime/release"
 javac --release 21 -d "$work/root/test" diagnostics/ArmRuntimeSmoke.java
@@ -37,7 +42,11 @@ set -euo pipefail
 w="$1"
 r="$w/root"
 mount --make-rprivate /
-mount -o ro,loop,nosuid,nodev "$w/system.img" "$w/mount"
+if ! mount -t ext4 -o ro,loop,nosuid,nodev "$w/system.img" "$w/mount"; then
+  debugfs -R 'ls -l /' "$w/system.img" 2>&1 | head -40
+  dmesg | tail -25
+  exit 1
+fi
 if [[ -f "$w/mount/system/bin/linker64" ]]; then
   mkdir -p "$r/system"
   mount --bind "$w/mount/system" "$r/system"
@@ -54,7 +63,7 @@ for dev in /dev/null /dev/zero /dev/random /dev/urandom; do
   mount --bind "$dev" "$r$dev"
 done
 test -f "$r/system/lib64/libc.so"
-chroot --userspec=65534:65534 "$r" /system/bin/linker64 /runtime/bin/java -version
-chroot --userspec=65534:65534 "$r" /system/bin/linker64 /runtime/bin/java \
+chroot --userspec=65534:65534 "$r" /runtime/bin/java -version
+chroot --userspec=65534:65534 "$r" /runtime/bin/java \
   -Xms24m -Xmx96m -XX:+UseSerialGC -cp /test ArmRuntimeSmoke
 NAMESPACE

@@ -29,7 +29,7 @@ jobs:
       - name: Install Android image extraction tool
         run: |
           sudo apt-get -qq update
-          sudo apt-get install -y --no-install-recommends android-sdk-libsparse-utils
+          sudo apt-get install -y --no-install-recommends android-sdk-libsparse-utils qemu-utils
       - name: Execute an original classfile on Android ARM64 Bionic and OpenJDK
         shell: bash
         run: bash diagnostics/android-arm64-userspace.sh "${RUNNER_TEMP}/sdvg-arm64"
