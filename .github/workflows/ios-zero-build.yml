@@ -21,6 +21,13 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       OPENJDK_REF: c13417aa36f8f44755d0984b58aa735d0b41f233
     steps:
+      - name: Install Temurin 26 boot JDK for pinned OpenJDK 28
+        uses: actions/setup-java@1bcf9fb12cf4aa7d266a90ae39939e61372fe520 # v5.4.0
+        with:
+          distribution: temurin
+          java-version: '26'
+          architecture: aarch64
+          overwrite-settings: false
       - name: Verify the ARM64 host, Xcode and iPhoneOS SDK
         run: |
           set -euo pipefail
@@ -74,6 +81,7 @@ jobs:
           boot=''
           for v in $values; do
             candidate="$(/usr/libexec/java_home -F -v "$v" 2>/dev/null || true)"
+            if test "$v" = 26 && test -x "$JAVA_HOME/bin/javac"; then candidate="$JAVA_HOME"; fi
             if test -x "$candidate/bin/javac"; then boot="$candidate"; break; fi
           done
           if test -z "$boot"; then echo "::error::No installed boot JDK among: $values"; exit 1; fi
