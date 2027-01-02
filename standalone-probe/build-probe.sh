@@ -18,7 +18,7 @@ for so in "$jre"/lib/{libjli,libzip,libinstrument}.so; do
   printf '%s\n' "$dep"
   ! grep -Eq '\(NEEDED\).*\[libz\.so([.][^]]*)?\]' <<< "$dep"
 done
-find "$root/src" -name '*.java' -print0 | xargs -0 javac -source 8 -target 8 -bootclasspath "$androidjar" -d "$out/java/android"
+find "$root/src" -name '*.java' -print0 | xargs -0 javac --release 8 -classpath "$androidjar" -d "$out/java/android"
 find "$root/fixture" -name '*.java' -print0 | xargs -0 javac --release 21 -d "$out/java/fixture"
 jar -cf "$out/android.jar" -C "$out/java/android" .
 jar -cf "$out/add/assets/check.jar" -C "$out/java/fixture" .
