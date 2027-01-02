@@ -1,0 +1,59 @@
+name: Pocket and PocketLite package checks
+on:
+  push:
+    branches: [preview/pocket-editions]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test defaults, overrides and app storage contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$(mktemp -d)"
+          javac --release 8 -d "$dest" editions/PocketGameStorage.java editions/PocketEditionDefaults.java tests/EditionDefaultsTest.java
+          java -cp "$dest" EditionDefaultsTest
+      - run: bash scripts/prepare-engine.sh ./engine
+      - name: Narrow graphics and legacy classpath in the disposable checkout
+        run: python3 diagnostics/prepare_modern_mobileglues.py ./engine
+      - name: Compile both debug candidates
+        working-directory: engine
+        run: ./gradlew --no-daemon :app_pojavlauncher:assemblePocketDebug :app_pojavlauncher:assemblePocketLiteDebug
+      - name: Verify actual APK identities, authorities, ARM64 renderer and signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          signer="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          aapt2="$(find "$sdk/build-tools" -type f -name aapt2 | sort -V | tail -1)"
+          test -x "$signer" && test -x "$aapt2"
+          for name in pocket pocketLite; do
+            apk="engine/app_pojavlauncher/build/outputs/apk/$name/debug/app_pojavlauncher-$name-debug.apk"
+            [ -s "$apk" ]
+            "$signer" verify "$apk"
+            badging="$("$aapt2" dump badging "$apk")"
+            manifest="$("$aapt2" dump xmltree "$apk" --file AndroidManifest.xml)"
+            if [ "$name" = pocket ]; then id=net.sdvg.pocket.debug; label='SDVG Pocket'
+            else id=net.sdvg.pocket.lite.debug; label='SDVG PocketLite'
+            fi
+            grep -Fq "package: name='$id'" <<< "$badging"
+            grep -Fq "application-label:'$label'" <<< "$badging"
+            grep -Fq "$id.scoped.gamefolder" <<< "$manifest"
+            if grep -Eq "READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE" <<< "$manifest"; then
+              echo "Unexpected broad storage permission in $id" >&2; exit 1
+            fi
+            python3 diagnostics/verify_modern_apk.py "$apk"
+            printf 'PASS %s (%s)\n' "$label" "$id"
+          done
+          echo "Two APKs compiled; these debug artifacts do not prove game launch or device compatibility."

@@ -33,7 +33,7 @@ if [[ "$mode" == --source-only ]]; then
       ) &
       pids+=("$!")
     fi
-  done < <(sed -n 's|^diff --git a/\([^ ]*\) b/.*|\1|p' "$root/patches/0001-sdvg-pocket.patch")
+  done < <({ sed -n 's|^diff --git a/\([^ ]*\) b/.*|\1|p' "$root/patches/0001-sdvg-pocket.patch"; cat "$root/editions/engine-source-paths.txt"; } | sort -u)
   test "${#tracked[@]}" -ge 10
   for pid in "${pids[@]}"; do wait "$pid"; done
   git -C "$dest" add -- "${tracked[@]}"
@@ -48,6 +48,8 @@ test "$(git -C "$dest" rev-parse HEAD)" = "$commit"
 git -C "$dest" apply --check -- "$root/patches/0001-sdvg-pocket.patch"
 git -C "$dest" apply -- "$root/patches/0001-sdvg-pocket.patch"
 python3 "$root/tests/verify_overlay.py" "$dest"
+python3 "$root/scripts/apply-pocket-editions.py" "$dest"
+python3 "$root/tests/verify_editions.py" "$dest"
 if [[ "$mode" == full ]]; then
   git -C "$dest" submodule update --init --recursive --depth=1
 fi

@@ -57,11 +57,11 @@ jobs:
         run: python3 diagnostics/prepare_modern_mobileglues.py ./engine
       - name: Build preview APK
         working-directory: engine
-        run: ./gradlew --no-daemon :app_pojavlauncher:assembleDebug
+        run: ./gradlew --no-daemon :app_pojavlauncher:assemblePocketDebug
       - name: Verify the debug APK signature
         run: |
           signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
           test -x "$signer"
-          "$signer" verify engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk
+          "$signer" verify engine/app_pojavlauncher/build/outputs/apk/pocket/debug/app_pojavlauncher-pocket-debug.apk
       - name: Verify the ARM64 APK excludes unresolved graphics dependencies
-        run: python3 diagnostics/verify_modern_apk.py engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk
+        run: python3 diagnostics/verify_modern_apk.py engine/app_pojavlauncher/build/outputs/apk/pocket/debug/app_pojavlauncher-pocket-debug.apk
