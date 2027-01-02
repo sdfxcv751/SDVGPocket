@@ -1,18 +1,24 @@
-name: Pocket and PocketLite package checks
+name: Pocket and PocketLite combined source and package checks
 on:
   push:
-    branches: [preview/pocket-editions]
-  workflow_dispatch:
+    branches: [preview/pocket-editions-provenance]
 permissions:
   contents: read
 jobs:
   package:
+    if: github.repository_id == '1520617962' && github.ref == 'refs/heads/preview/pocket-editions-provenance'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Rebuild MobileGlues twice from the exact LGPL source
+        run: bash diagnostics/mobileglues-rebuild.sh "$RUNNER_TEMP/pocket-mobileglues" "$ANDROID_HOME"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,12 +30,24 @@ jobs:
           dest="$(mktemp -d)"
           javac --release 8 -d "$dest" editions/PocketGameStorage.java editions/PocketEditionDefaults.java tests/EditionDefaultsTest.java
           java -cp "$dest" EditionDefaultsTest
-      - run: bash scripts/prepare-engine.sh ./engine
-      - name: Narrow graphics and legacy classpath in the disposable checkout
-        run: python3 diagnostics/prepare_modern_mobileglues.py ./engine
+      - name: Prepare both gated editions and replace renderer, LWJGL assets, Apache repack
+        run: |
+          set -euo pipefail
+          bash scripts/prepare-engine.sh ./engine
+          python3 diagnostics/prepare_modern_mobileglues.py ./engine
+          ref="$RUNNER_TEMP/pocket-mobileglues"
+          cmp "$ref/rebuilt-1.so" "$ref/rebuilt-2.so"
+          aar="$ref/prebuilt/renderers/MobileGlues/build/outputs/aar/MobileGlues-release.aar"
+          cp "$aar" engine/app_pojavlauncher/libs/MobileGlues-release.aar
+          python3 diagnostics/trim-lwjgl-assets.py engine/app_pojavlauncher/libs
+          python3 diagnostics/traced-commons.py ./engine
       - name: Compile both debug candidates
         working-directory: engine
-        run: ./gradlew --no-daemon :app_pojavlauncher:assemblePocketDebug :app_pojavlauncher:assemblePocketLiteDebug
+        run: >-
+          ./gradlew --no-daemon
+          :app_pojavlauncher:verifyPocketCommons
+          :app_pojavlauncher:assemblePocketDebug
+          :app_pojavlauncher:assemblePocketLiteDebug
       - name: Verify actual APK identities, authorities, ARM64 renderer and signatures
         shell: bash
         run: |
@@ -38,6 +56,8 @@ jobs:
           signer="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -1)"
           aapt2="$(find "$sdk/build-tools" -type f -name aapt2 | sort -V | tail -1)"
           test -x "$signer" && test -x "$aapt2"
+          ref="$RUNNER_TEMP/pocket-mobileglues"
+          aar="$ref/prebuilt/renderers/MobileGlues/build/outputs/aar/MobileGlues-release.aar"
           for name in pocket pocketLite; do
             apk="engine/app_pojavlauncher/build/outputs/apk/$name/debug/app_pojavlauncher-$name-debug.apk"
             [ -s "$apk" ]
@@ -54,6 +74,18 @@ jobs:
               echo "Unexpected broad storage permission in $id" >&2; exit 1
             fi
             python3 diagnostics/verify_modern_apk.py "$apk"
+            python3 diagnostics/trim-lwjgl-assets.py "$apk"
+            python3 diagnostics/traced-commons.py "$apk" ./engine
+            python3 diagnostics/verify_edition_provenance.py "$apk" "$ref/rebuilt-1.so" "$aar" "$RUNNER_TEMP/$name-provenance.json"
             printf 'PASS %s (%s)\n' "$label" "$id"
           done
           echo "Two APKs compiled; these debug artifacts do not prove game launch or device compatibility."
+      - name: Preserve small package inventories only (no APK or binary)
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocket-editions-provenance
+          path: |
+            ${{ runner.temp }}/pocket-provenance.json
+            ${{ runner.temp }}/pocketLite-provenance.json
+          if-no-files-found: error
+          retention-days: 14
