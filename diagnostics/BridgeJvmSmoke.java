@@ -50,7 +50,8 @@ public final class BridgeJvmSmoke extends Activity {
             Log.i(TAG, "Offline JRE ready: " + rt.javaVersion + " " + rt.arch);
             runOnUiThread(() -> {
                 Intent i = new Intent(this, JavaGUILauncherActivity.class);
-                i.putExtra("javaArgs", "-jar " + jar + " " + marker);
+                Log.i(TAG, "Offline fixture requests HotSpot -Xint via Execute JAR");
+                i.putExtra("javaArgs", "-Xint -jar " + jar + " " + marker);
                 i.putExtra("openLogOutput", true);
                 startActivity(i);
             });
@@ -58,7 +59,7 @@ public final class BridgeJvmSmoke extends Activity {
             while (SystemClock.elapsedRealtime() < until) {
                 if (marker.isFile()) {
                     String content = new String(Files.readAllBytes(marker.toPath()), StandardCharsets.UTF_8);
-                    if (content.startsWith("POCKET_GUI_JVM_OK arch=aarch64 java=21.")) {
+                    if (content.startsWith("POCKET_GUI_JVM_OK arch=aarch64 java=21.") && content.endsWith(" mode=interpreted")) {
                         Log.i(TAG, content);
                         return;
                     }
