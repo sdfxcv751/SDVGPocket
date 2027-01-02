@@ -108,6 +108,13 @@ if [[ "${POCKET_JAVA_GUI:-0}" == 1 ]]; then
     fi
     sleep 2
   done
-  timeout 10 adb logcat -d -s PocketJvmSmoke:I AndroidRuntime:E ActivityTaskManager:I | tail -110
+  timeout 10 adb logcat -d -s PocketJvmSmoke:I PocketJavaAbi:I AndroidRuntime:E ActivityTaskManager:I | tail -140
+  if [[ "$pass" != 1 ]]; then
+    echo "--- Android crash buffer ---"
+    timeout 10 adb logcat -b crash -d | tail -140 || true
+    echo "--- Application exit info ---"
+    timeout 10 adb shell dumpsys activity exit-info "$pkg" | sed -n '1,105p' || true
+  fi
+  timeout 10 adb logcat -d -s PocketJavaAbi:I | grep -q 'SDVG_JAVA_ABI arm64-v8a'
   test "$pass" = 1
 fi

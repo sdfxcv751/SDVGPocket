@@ -1,0 +1,46 @@
+name: Pocket Java JAR Activity ABI diagnostic (no release)
+on:
+  push:
+    branches: ['diagnostics/pocket-jar-process-abi']
+permissions:
+  contents: read
+jobs:
+  java-activity:
+    if: github.repository_id == '1520617962'
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [historical-control, source-jdk21]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build exact pinned Java 21 from source without uploads
+        if: matrix.runtime == 'source-jdk21'
+        run: |
+          build_log="$RUNNER_TEMP/pocket-x64-toolchain.log"
+          if ! bash diagnostics/build-android-jdk21.sh "$RUNNER_TEMP/pocket-source-jdk" > "$build_log" 2>&1; then
+            tail -100 "$build_log"; exit 1
+          fi
+          tail -32 "$build_log"
+          printf '%s\n' "POCKET_JRE_TREE=$RUNNER_TEMP/pocket-source-jdk/jreout" >> "$GITHUB_ENV"
+      - name: Apply pinned engine and narrow ABI correction
+        run: |
+          bash scripts/prepare-engine.sh ./engine
+          python3 diagnostics/apply-jar-process-abi.py engine
+      - name: Build and verify ephemeral ARM64 APK with original test JAR
+        run: |
+          bash diagnostics/bridge-jvm-prepare.sh engine "$ANDROID_HOME"
+          (cd engine && ./gradlew --no-daemon :app_pojavlauncher:assembleDebug)
+          apk=engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$tools" verify --print-certs "$apk"
+          sha256sum "$apk"
+      - name: Verify the launcher starts an offline JAR under Android
+        run: POCKET_JAVA_GUI=1 bash diagnostics/bridge-run.sh engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk

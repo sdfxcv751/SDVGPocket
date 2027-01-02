@@ -12,6 +12,13 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$out"
 javac --release 21 -d "$work" diagnostics/BridgeJar.java
 jar --create --file "$out/test.jar" --main-class BridgeJar -C "$work" BridgeJar.class
+if [[ -n "${POCKET_JRE_TREE:-}" ]]; then
+  test -x "$POCKET_JRE_TREE/bin/java"
+  grep -Eq '^JAVA_VERSION="21\.0\.12\.1' "$POCKET_JRE_TREE/release"
+  tar -C "$POCKET_JRE_TREE" -cJf "$out/runtime21.tar.xz" .
+  printf 'Private source-built APK fixture: '; sha256sum "$out/runtime21.tar.xz"
+  exit 0
+fi
 curl --fail --location --silent --show-error --proto '=https' --retry 2 --max-time 120 \
  https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre21/jre21-android-arm64.tar.xz \
  -o "$out/runtime21.tar.xz"
