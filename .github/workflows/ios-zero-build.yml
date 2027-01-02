@@ -29,8 +29,9 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
           xcrun --sdk iphoneos --show-sdk-path
           sw_vers
-          for n in 24 25 26 27; do /usr/libexec/java_home -v "$n" 2>/dev/null || true; done
+          for n in 24 25 26 27; do /usr/libexec/java_home -F -v "$n" 2>/dev/null || true; done
           command -v autoconf || HOMEBREW_NO_AUTO_UPDATE=1 brew install autoconf
+          command -v gmake || HOMEBREW_NO_AUTO_UPDATE=1 brew install make
       - name: Fetch and verify the exact upstream source revision
         run: |
           set -euo pipefail
@@ -38,7 +39,7 @@ jobs:
           git -C "$RUNNER_TEMP/openjdk-mobile" fetch --no-tags --depth=1 https://github.com/openjdk/mobile.git "$OPENJDK_REF"
           git -C "$RUNNER_TEMP/openjdk-mobile" checkout --detach FETCH_HEAD
           test "$(git -C "$RUNNER_TEMP/openjdk-mobile" rev-parse HEAD)" = "$OPENJDK_REF"
-          grep -E '^DEFAULT_(VERSION_FEATURE|ACCEPTABLE_BOOT_VERSIONS)=' "$RUNNER_TEMP/openjdk-mobile/make/conf/version-numbers" || true
+          grep -E '^DEFAULT_(VERSION_FEATURE|ACCEPTABLE_BOOT_VERSIONS)=' "$RUNNER_TEMP/openjdk-mobile/make/conf/version-numbers.conf" || true
       - name: Download documented upstream iOS build-support inputs
         timeout-minutes: 3
         run: |
@@ -68,17 +69,17 @@ jobs:
           ffi="$(find "$support" -type d -name libffi -print -quit)"
           cups="$(find "$support" -type d -name cups-2.3.6 -print -quit)"
           test -d "$ffi/include" && test -d "$ffi/libs" && test -d "$cups"
-          values="$(sed -n 's/^DEFAULT_ACCEPTABLE_BOOT_VERSIONS=//p' make/conf/version-numbers | tr -d '\"')"
+          values="$(sed -n 's/^DEFAULT_ACCEPTABLE_BOOT_VERSIONS=//p' make/conf/version-numbers.conf | tr -d '\"')"
           test -n "$values"
           boot=''
           for v in $values; do
-            candidate="$(/usr/libexec/java_home -v "$v" 2>/dev/null || true)"
+            candidate="$(/usr/libexec/java_home -F -v "$v" 2>/dev/null || true)"
             if test -x "$candidate/bin/javac"; then boot="$candidate"; break; fi
           done
           if test -z "$boot"; then echo "::error::No installed boot JDK among: $values"; exit 1; fi
           "$boot/bin/java" -version
           sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
-          bash configure --openjdk-target=aarch64-macos-ios --with-jvm-variants=zero \
+          bash configure MAKE="$(command -v gmake)" --openjdk-target=aarch64-macos-ios --with-jvm-variants=zero \
             --with-boot-jdk="$boot" --with-sysroot="$sdk" \
             --with-libffi-include="$ffi/include" --with-libffi-lib="$ffi/libs" \
             --with-cups-include="$cups" --disable-warnings-as-errors
@@ -87,7 +88,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/openjdk-mobile"
-          make CONF=ios-aarch64-zero-release JOBS=3 static-libs-image
+          gmake CONF=ios-aarch64-zero-release JOBS=3 static-libs-image
           lib=build/ios-aarch64-zero-release/images/static-libs/lib/zero/libjvm.a
           test -s "$lib"
           xcrun lipo -verify_arch arm64 "$lib"
