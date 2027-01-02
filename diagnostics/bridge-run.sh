@@ -75,8 +75,9 @@ bridge="$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')"
 printf 'Android ABIs: %s; native bridge: %s\n' "$abis" "$bridge"
 [[ ",$abis," == *",arm64-v8a,"* && -n "$bridge" && "$bridge" != 0 ]]
 if [[ "${POCKET_EMU_PROBE:-0}" == 1 ]]; then echo ANDROID_NATIVE_BRIDGE_READY; exit 0; fi
-adb shell svc wifi disable
-adb shell svc data disable
+adb shell svc wifi disable || true
+# Some Android guest profiles correctly have no cellular phone service.
+adb shell svc data disable || true
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell settings put system screen_off_timeout 600000
@@ -86,6 +87,7 @@ pkg=net.sdvg.pocket.debug
 adb install --no-incremental --abi arm64-v8a -g "$apk"
 info=$(adb shell dumpsys package "$pkg")
 grep -q 'primaryCpuAbi=arm64-v8a' <<< "$info"
+! grep -Eq '^ *android[.]permission[.]INTERNET([: ]|$)' <<< "$info"
 new_activity="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" | tr -d '\r' | tail -1)"
 [[ "$new_activity" = "$pkg/"* ]]
 timeout 35 adb shell am start -W -n "$new_activity" | tee "$RUNNER_TEMP/pocket-launch.log"
