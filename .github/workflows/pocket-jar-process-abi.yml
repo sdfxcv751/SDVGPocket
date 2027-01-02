@@ -1,7 +1,7 @@
-name: Pocket Java JAR Activity ABI diagnostic (no release)
+name: Pocket Java JAR Activity bundled zlib (no release)
 on:
   push:
-    branches: ['diagnostics/pocket-jar-process-abi']
+    branches: ['diagnostics/pocket-jar-bundled-zlib']
 permissions:
   contents: read
 jobs:
@@ -13,6 +13,8 @@ jobs:
         runtime: [source-jdk21]
     runs-on: ubuntu-24.04
     timeout-minutes: 100
+    env:
+      POCKET_BUNDLED_ZLIB: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,6 +37,23 @@ jobs:
           fi
           tail -32 "$build_log"
           grep -q '^ANDROID_AARCH64_JRE_SOURCE_BUILD_OK ' "$build_log"
+          grep -q '^ANDROID_AARCH64_JRE_BUNDLED_ZLIB_VERIFIED
+          printf '%s\n' "POCKET_JRE_TREE=$RUNNER_TEMP/pocket-source-jdk/jreout" >> "$GITHUB_ENV"
+      - name: Apply pinned engine and narrow ABI correction
+        run: |
+          bash scripts/prepare-engine.sh ./engine
+          python3 diagnostics/apply-jar-process-abi.py engine
+      - name: Build and verify ephemeral ARM64 APK with original test JAR
+        run: |
+          bash diagnostics/bridge-jvm-prepare.sh engine "$ANDROID_HOME"
+          (cd engine && ./gradlew --no-daemon :app_pojavlauncher:assembleDebug)
+          apk=engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$tools" verify --print-certs "$apk"
+          sha256sum "$apk"
+      - name: Verify the launcher starts an offline JAR under Android
+        run: POCKET_JAVA_GUI=1 bash diagnostics/bridge-run.sh engine/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk
+ "$build_log"
           printf '%s\n' "POCKET_JRE_TREE=$RUNNER_TEMP/pocket-source-jdk/jreout" >> "$GITHUB_ENV"
       - name: Apply pinned engine and narrow ABI correction
         run: |
