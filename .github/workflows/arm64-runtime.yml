@@ -2,6 +2,7 @@ name: Pocket ARM64 runtime (no release)
 on:
   push:
     branches: [diagnostics/pocket-arm64-runtime]
+    paths: ['.github/workflows/arm64-runtime.yml', 'diagnostics/android-arm64-userspace.sh', 'diagnostics/ArmRuntimeSmoke.java']
   workflow_dispatch:
 permissions:
   contents: read

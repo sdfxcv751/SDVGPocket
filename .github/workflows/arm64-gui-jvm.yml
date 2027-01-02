@@ -2,7 +2,7 @@ name: Pocket ARM64 Java GUI entry (no release)
 on:
   push:
     branches: [diagnostics/pocket-arm64-runtime]
-    paths: ['.github/workflows/arm64-gui-jvm.yml', 'diagnostics/bridge-jvm-*', 'diagnostics/BridgeJvmSmoke.java', 'diagnostics/BridgeJar.java']
+    paths: ['.github/workflows/arm64-gui-jvm.yml', 'diagnostics/bridge-jvm-*', 'diagnostics/BridgeJvmSmoke.java', 'diagnostics/BridgeJar.java', 'diagnostics/bridge-run.sh', 'diagnostics/bridge-load.c', 'diagnostics/BridgeSmoke.java']
 permissions:
   contents: read
 jobs:
