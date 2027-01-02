@@ -1,0 +1,46 @@
+name: Pocket standalone JNI Java check (no release)
+on:
+  push:
+    branches: ['diagnostics/pocket-standalone-jvm-probe']
+permissions:
+  contents: read
+jobs:
+  java-activity:
+    if: github.repository_id == '1520617962'
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [source-jdk21]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      POCKET_BUNDLED_ZLIB: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install same OpenJDK cross-build dependencies as passed source fixture
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y --no-install-recommends autoconf python3 python-is-python3 unzip zip systemtap-sdt-dev libxtst-dev libasound2-dev libelf-dev libfontconfig1-dev libx11-dev libxext-dev libxrandr-dev libxrender-dev libxt-dev g++ pkg-config wget curl git make ca-certificates
+      - name: Build exact pinned Java 21 from source without uploads
+        if: matrix.runtime == 'source-jdk21'
+        run: |
+          build_log="$RUNNER_TEMP/pocket-x64-toolchain.log"
+          if ! bash diagnostics/build-android-jdk21.sh "$RUNNER_TEMP/pocket-source-jdk" > "$build_log" 2>&1; then
+            grep -Ei "error:|failed|not found|missing" "$build_log" | tail -40 || true
+            tail -80 "$build_log"; exit 1
+          fi
+          tail -32 "$build_log"
+          grep -q '^ANDROID_AARCH64_JRE_SOURCE_BUILD_OK ' "$build_log"
+          grep -q '^ANDROID_AARCH64_JRE_BUNDLED_ZLIB_VERIFIED$' "$build_log"
+          printf '%s\n' "POCKET_JRE_TREE=$RUNNER_TEMP/pocket-source-jdk/jreout" >> "$GITHUB_ENV"
+      - name: Compile signed ARM64 probe with no public artifacts
+        run: |
+          bash standalone-probe/build-probe.sh "$POCKET_JRE_TREE" "$RUNNER_TEMP/pocket-standalone"
+      - name: Open the installed app and activate its only test button
+        run: bash standalone-probe/smoke-probe.sh "$RUNNER_TEMP/pocket-standalone/SDVG-Android-Java-Check-ARM64.apk"
