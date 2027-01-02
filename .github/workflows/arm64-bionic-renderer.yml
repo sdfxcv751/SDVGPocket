@@ -1,0 +1,36 @@
+name: Pocket ARM64 Bionic renderer linkage
+on:
+  push:
+    branches: [diagnostics/pocket-arm64-runtime]
+    paths: ['.github/workflows/arm64-bionic-renderer.yml', 'diagnostics/android-arm64-userspace.sh', 'diagnostics/ArmRendererSmoke.java']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-runtime:
+    if: github.repository_id == '1520617962' && github.ref == 'refs/heads/diagnostics/pocket-arm64-runtime'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Identify ARM64 execution surfaces
+        run: |
+          set -eu
+          test "$(uname -m)" = aarch64
+          uname -smr
+          for p in /dev/kvm /dev/binder /dev/binderfs /dev/dri/renderD128; do
+            if test -e "$p"; then ls -ld "$p"; else printf '%s unavailable\n' "$p"; fi
+          done
+      - name: Install Android image extraction tool
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y --no-install-recommends android-sdk-libsparse-utils qemu-utils
+      - name: Load exact MobileGlues and LWJGL 3.3.3 ARM64 binaries into Android Bionic JVM
+        shell: bash
+        run: POCKET_ARM64_LOAD_NATIVE=1 bash diagnostics/android-arm64-userspace.sh "${RUNNER_TEMP}/sdvg-arm64"

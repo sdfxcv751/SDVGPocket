@@ -6,7 +6,7 @@ test "$(uname -m)" = aarch64
 work=${1:?pass an empty temporary working directory}
 mkdir -m 755 "${work}"
 work="$(realpath "$work")"
-mkdir -p "$work/root"/{apex,data/local/tmp,dev,proc,sys,runtime,test} "$work/mount"
+mkdir -p "$work/root"/{apex,data/local/tmp,dev,proc,sys,runtime,test,renderers} "$work/mount"
 img_url=https://dl.google.com/android/repository/sys-img/android/arm64-v8a-28_r02.zip
 jre_url=https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre21/jre21-android-arm64.tar.xz
 fetch() { curl --fail --location --silent --show-error --retry 2 --max-time 300 --proto '=https' "$1" -o "$2"; }
@@ -34,10 +34,28 @@ file "$work/system.img"
 tar -xJ -f "$jre" --no-same-owner -C "$work/root/runtime"
 grep -E '^(JAVA_VERSION|OS_ARCH|SOURCE)=' "$work/root/runtime/release"
 javac --release 21 -d "$work/root/test" diagnostics/ArmRuntimeSmoke.java
+test_native=${POCKET_ARM64_LOAD_NATIVE:-0}
+if [[ "$test_native" = 1 ]]; then
+  base=https://raw.githubusercontent.com/AngelAuraMC/Amethyst-Android/b0c24f8b7646aeda6dba23bdbb1c71d778ef904f/app_pojavlauncher/libs
+  fetch "$base/MobileGlues-release.aar" "$work/mobileglues.aar"
+  fetch "$base/lwjgl-3.3.3-natives-release.aar" "$work/lwjgl.aar"
+  echo "08e901726be96558c3193ec61aad1d0543c7fb237fcbe5a553e4ac8e07f17612  $work/mobileglues.aar" | sha256sum -c
+  echo "3ec756806be63e5446964464777146d7c87660d3d4e238d5b74c76d68d6070d7  $work/lwjgl.aar" | sha256sum -c
+  unzip -p "$work/mobileglues.aar" jni/arm64-v8a/libmobileglues.so > "$work/root/renderers/libmobileglues.so"
+  for lib in liblwjgl.so liblwjgl_opengl.so; do
+    unzip -p "$work/lwjgl.aar" "assets/components/lwjgl-3.3.3-natives/arm64-v8a/$lib" > "$work/root/renderers/$lib"
+  done
+  javac --release 21 -d "$work/root/test" diagnostics/ArmRendererSmoke.java
+  for lib in "$work/root/renderers/"*.so; do
+    sha256sum "$lib"
+    readelf -h "$lib" | grep -q AArch64
+    readelf -d "$lib" | grep NEEDED
+  done
+fi
 chmod 1777 "$work/root/data/local/tmp"
 # Mount and execute only in a local, disposable namespace without external networking.
 sudo env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin timeout 180 \
- unshare --mount --pid --fork --net -- bash -s -- "$work" <<'NAMESPACE'
+ unshare --mount --pid --fork --net -- bash -s -- "$work" "$test_native" <<'NAMESPACE'
 set -euo pipefail
 w="$1"
 r="$w/root"
@@ -80,10 +98,15 @@ for dev in /dev/null /dev/zero /dev/random /dev/urandom; do
   mount --bind "$dev" "$r$dev"
 done
 test -f "$r/system/lib64/libc.so"
-export LD_LIBRARY_PATH=/runtime/lib:/runtime/lib/jli:/runtime/lib/server:/system/lib64
+export LD_LIBRARY_PATH=/runtime/lib:/runtime/lib/jli:/runtime/lib/server:/system/lib64:/renderers
 export JAVA_HOME=/runtime
 export HOME=/data/local/tmp
 chroot --userspec=65534:65534 "$r" /runtime/bin/java -version
 chroot --userspec=65534:65534 "$r" /runtime/bin/java \
   -Xms24m -Xmx96m -XX:+UseSerialGC -Djava.io.tmpdir=/data/local/tmp -cp /test ArmRuntimeSmoke
+if [[ "$2" = 1 ]]; then
+  export MG_DIR_PATH=/data/local/tmp
+  chroot --userspec=65534:65534 "$r" /runtime/bin/java \
+    -Xms24m -Xmx96m -XX:+UseSerialGC -Djava.io.tmpdir=/data/local/tmp -cp /test ArmRendererSmoke
+fi
 NAMESPACE
